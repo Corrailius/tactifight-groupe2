@@ -17,8 +17,6 @@ const (
 	InteractDist = 42.0
 )
 
-// ── Tile & map types (kept from original main.go) ─────────────────────────────
-
 type TileType int
 
 const (
@@ -59,15 +57,12 @@ type GameMap struct {
 	DangerZones map[[2]int]bool
 }
 
-// ── Game ──────────────────────────────────────────────────────────────────────
-
-// Game is the top-level object passed around by main.go.
 type Game struct {
 	Mode          GameMode
 	Maps          map[string]*GameMap
 	CurrentMap    *GameMap
 	Player        entities.Character
-	Combat        *systems.CombatState // non-nil only during ModeBattle
+	Combat        *systems.CombatState
 	Camera        rl.Camera2D
 	Interaction   string
 	BottomMessage string
@@ -78,7 +73,6 @@ type Game struct {
 	ForgeIndex    int
 }
 
-// New creates and returns a ready-to-use Game.
 func New() *Game {
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
 	station := buildStationMap()
@@ -98,7 +92,6 @@ func New() *Game {
 	return g
 }
 
-// ResetPlayer re-initialises the player for a new game.
 func (g *Game) ResetPlayer(name, class string) {
 	g.Player = entities.NewCharacter(name, class)
 	g.Player.X = float32(6*TileSize + TileSize/2)
@@ -106,8 +99,6 @@ func (g *Game) ResetPlayer(name, class string) {
 	g.Player.World = g.Maps["Station Orbitale"].Name
 	g.CurrentMap = g.Maps["Station Orbitale"]
 }
-
-// ── Update dispatcher ─────────────────────────────────────────────────────────
 
 func (g *Game) Update(dt float32) {
 	switch g.Mode {
@@ -129,8 +120,6 @@ func (g *Game) Update(dt float32) {
 		g.updatePause()
 	}
 }
-
-// ── Draw dispatcher ───────────────────────────────────────────────────────────
 
 func (g *Game) Draw() {
 	switch g.Mode {
@@ -157,8 +146,6 @@ func (g *Game) Draw() {
 	}
 }
 
-// ── Update implementations ───────────────────────────────────────────────────
-
 func (g *Game) updateMainMenu() {
 	if rl.IsKeyPressed(rl.KeyUp) {
 		g.MenuIndex--
@@ -174,13 +161,13 @@ func (g *Game) updateMainMenu() {
 	}
 	if rl.IsKeyPressed(rl.KeyEnter) || rl.IsKeyPressed(rl.KeySpace) {
 		switch g.MenuIndex {
-		case 0: // Continue
+		case 0:
 			g.Mode = ModeWorld
 			g.BottomMessage = "Bienvenue dans Tactifight."
-		case 1: // New game → pick class
+		case 1:
 			g.ClassIndex = 0
 			g.Mode = ModeClassSelect
-		case 2: // Quit
+		case 2:
 			rl.CloseWindow()
 		}
 	}
@@ -222,7 +209,6 @@ func (g *Game) updateWorld(dt float32) {
 		return
 	}
 
-	// Movement
 	mx, my := float32(0), float32(0)
 	if rl.IsKeyDown(rl.KeyLeft) || rl.IsKeyDown(rl.KeyA) {
 		mx -= 1
@@ -271,7 +257,6 @@ func (g *Game) updateInventory() {
 		g.Mode = ModeWorld
 		return
 	}
-	// Navigate items
 	if rl.IsKeyPressed(rl.KeyUp) && g.MenuIndex > 0 {
 		g.MenuIndex--
 	}
@@ -281,7 +266,6 @@ func (g *Game) updateInventory() {
 	if rl.IsKeyPressed(rl.KeyEnter) && len(g.Player.Inventory) > 0 {
 		msg := systems.UseItemOutOfCombat(&g.Player, g.MenuIndex)
 		g.BottomMessage = msg
-		// Clamp index after potential removal
 		if g.MenuIndex >= len(g.Player.Inventory) && g.MenuIndex > 0 {
 			g.MenuIndex--
 		}
@@ -318,7 +302,6 @@ func (g *Game) updateForge() {
 	if rl.IsKeyPressed(rl.KeyEnter) {
 		g.BottomMessage = systems.CraftItem(&g.Player, g.ForgeIndex)
 	}
-	// Weapon / armor upgrades via separate keys
 	if rl.IsKeyPressed(rl.KeyOne) {
 		g.BottomMessage = systems.UpgradeWeapon(&g.Player)
 	}
@@ -402,7 +385,6 @@ func (g *Game) updateBattlePlayerTurn() {
 		return
 	}
 
-	// Main action menu: 0=Attack 1=Spell 2=Item 3=Flee
 	if rl.IsKeyPressed(rl.KeyUp) && cs.ActionIndex > 0 {
 		cs.ActionIndex--
 	}
@@ -430,8 +412,6 @@ func (g *Game) updatePause() {
 		g.Mode = ModeWorld
 	}
 }
-
-// ── World helpers ─────────────────────────────────────────────────────────────
 
 func (g *Game) movePlayer(dx, dy float32) {
 	if nx := g.Player.X + dx; !g.collides(nx, g.Player.Y) {

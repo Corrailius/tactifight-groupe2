@@ -1,13 +1,11 @@
 package entities
 
-// Item describes a usable / equippable object.
 type Item struct {
 	Name   string
-	Type   string // "heal"|"mana"|"poison"|"spell"|"equip"|"artefact"|"material"|"gear"|"inventory_upgrade"
+	Type   string
 	Effect int
 }
 
-// ItemsDB is the complete catalogue of every item in the game.
 var ItemsDB = map[string]Item{
 	"potion de vie":            {"Potion de Vie", "heal", 50},
 	"potion de mana":           {"Potion de Mana", "mana", 30},
@@ -29,15 +27,13 @@ var ItemsDB = map[string]Item{
 	},
 }
 
-// Spell describes a castable magic ability.
 type Spell struct {
 	Name   string
-	Cost   int    // Mana cost
-	Damage int    // positive = damage dealt, negative = HP healed
-	Effect string // "damage" | "heal"
+	Cost   int
+	Damage int
+	Effect string
 }
 
-// SpellDB is the complete catalogue of spells.
 var SpellDB = map[string]Spell{
 	"Explosion de sable cosmique": {
 		Name: "Explosion de sable cosmique", Cost: 20, Damage: 20, Effect: "damage",

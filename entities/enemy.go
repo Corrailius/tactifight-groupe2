@@ -5,8 +5,6 @@ import (
 	"math/rand"
 )
 
-// ── Monster ───────────────────────────────────────────────────────────────────
-
 type Monster struct {
 	Name        string
 	HP          int
@@ -21,8 +19,6 @@ type Monster struct {
 }
 
 func (m *Monster) IsDead() bool { return m.HP <= 0 }
-
-// ── Constructors ─────────────────────────────────────────────────────────────
 
 func NewChameauToxiqueLunaire() Monster {
 	return Monster{
@@ -64,7 +60,6 @@ func NewBrigite() Monster {
 	}
 }
 
-// RandomMonster returns a random normal enemy scaled by floor.
 func RandomMonster(floor int, rng *rand.Rand) Monster {
 	roll := rng.Intn(100)
 	var m Monster
@@ -83,9 +78,6 @@ func RandomMonster(floor int, rng *rand.Rand) Monster {
 	return m
 }
 
-// ── Loot ─────────────────────────────────────────────────────────────────────
-
-// LootDrop returns the item key dropped on kill (matches ItemsDB keys), or "".
 func LootDrop(m *Monster) string {
 	switch m.Name {
 	case "Chameau Toxique Lunaire":
@@ -98,7 +90,6 @@ func LootDrop(m *Monster) string {
 	return ""
 }
 
-// SpellDrop returns a spell name learned on kill, or "".
 func SpellDrop(m *Monster) string {
 	if m.Name == "Clone Bancal de Macron" {
 		return "Explosion de sable cosmique"
@@ -106,14 +97,9 @@ func SpellDrop(m *Monster) string {
 	return ""
 }
 
-// ── Enemy turn patterns ───────────────────────────────────────────────────────
-
-// EnemyTurn resolves the enemy's action for this turn.
-// It ticks enemy poison, dispatches the correct pattern, and returns log lines.
 func EnemyTurn(mob *Monster, c *Character, turn int, rng *rand.Rand) []string {
 	var msgs []string
 
-	// Tick poison on the monster itself
 	if mob.PoisonTurns > 0 {
 		mob.HP -= 10
 		if mob.HP < 0 {
@@ -144,8 +130,6 @@ func EnemyTurn(mob *Monster, c *Character, turn int, rng *rand.Rand) []string {
 	msgs = append(msgs, action)
 	return msgs
 }
-
-// ── Patterns ─────────────────────────────────────────────────────────────────
 
 func basicAttack(mob *Monster, c *Character, rng *rand.Rand) string {
 	dmg := maxInt(1, mob.Attack+rng.Intn(4)-1)
@@ -211,7 +195,6 @@ func patternMacroniusIV(mob *Monster, c *Character, rng *rand.Rand) string {
 func patternBrigite(mob *Monster, c *Character, rng *rand.Rand) string {
 	roll := rng.Intn(100)
 
-	// Enrage at 50% HP
 	if mob.HP <= mob.MaxHP/2 && roll < 5 {
 		dmg := 200
 		c.HP -= dmg

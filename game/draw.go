@@ -1,15 +1,5 @@
 package game
 
-// This file contains all Draw* methods for the Game type.
-// They are defined here (same package as game.go) so they can access
-// all Game fields directly without any import cycle.
-//
-// Split across logical sections:
-//   - DrawWorld / DrawHUD / tiles / NPCs / player
-//   - DrawMainMenu / DrawClassSelect / DrawPauseOverlay
-//   - DrawInventoryOverlay / DrawShopOverlay / DrawForgeOverlay
-//   - DrawBattle
-
 import (
 	"fmt"
 
@@ -17,10 +7,6 @@ import (
 
 	rl "github.com/gen2brain/raylib-go/raylib"
 )
-
-// ═══════════════════════════════════════════════════════════════
-//  WORLD
-// ═══════════════════════════════════════════════════════════════
 
 func (g *Game) DrawWorld() {
 	rl.BeginMode2D(g.Camera)
@@ -67,21 +53,16 @@ func (g *Game) drawPlayer() {
 	rl.DrawCircleV(rl.Vector2{X: p.X + p.FacingX*10, Y: p.Y + p.FacingY*10}, 2, rl.Yellow)
 }
 
-// ── HUD ───────────────────────────────────────────────────────
-
 func (g *Game) DrawHUD() {
 	p := &g.Player
 
-	// Top bar
 	rl.DrawRectangle(0, 0, ScreenWidth, 68, rl.NewColor(8, 10, 18, 230))
 	rl.DrawLine(0, 68, ScreenWidth, 68, rl.NewColor(214, 208, 0, 180))
 	rl.DrawText(fmt.Sprintf("TACTIFIGHT | %s | Étage %d", g.CurrentMap.Name, p.Etage), 18, 10, 22, rl.NewColor(214, 208, 0, 255))
 
-	// HP bar
 	drawBar(18, 42, 140, 14, p.HP, p.MaxHP, rl.NewColor(80, 200, 100, 255), rl.NewColor(40, 80, 50, 255))
 	rl.DrawText(fmt.Sprintf("PV %d/%d", p.HP, p.MaxHP), 168, 44, 16, rl.RayWhite)
 
-	// Mana bar
 	drawBar(280, 42, 120, 14, p.Mana, p.MaxMana, rl.NewColor(60, 120, 220, 255), rl.NewColor(30, 60, 110, 255))
 	rl.DrawText(fmt.Sprintf("Mana %d/%d", p.Mana, p.MaxMana), 410, 44, 16, rl.RayWhite)
 
@@ -89,7 +70,6 @@ func (g *Game) DrawHUD() {
 	rl.DrawText(fmt.Sprintf("Cristaux %d  Minerais %d", p.Cristaux, p.Minerais), 650, 44, 16, rl.LightGray)
 	rl.DrawText(fmt.Sprintf("Niv.%d  XP %d/%d", p.Level, p.XP, p.XPToNext), 920, 44, 16, rl.NewColor(200, 160, 255, 255))
 
-	// Bottom message bar
 	rl.DrawRectangle(0, ScreenHeight-72, ScreenWidth, 72, rl.NewColor(8, 10, 18, 235))
 	rl.DrawLine(0, ScreenHeight-72, ScreenWidth, ScreenHeight-72, rl.NewColor(214, 208, 0, 180))
 	if g.Interaction != "" {
@@ -99,14 +79,9 @@ func (g *Game) DrawHUD() {
 	rl.DrawText(g.BottomMessage, 18, int32(ScreenHeight-36), 18, rl.RayWhite)
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  MAIN MENU
-// ═══════════════════════════════════════════════════════════════
-
 func (g *Game) DrawMainMenu() {
 	rl.DrawRectangleGradientV(0, 0, ScreenWidth, ScreenHeight,
 		rl.NewColor(8, 10, 18, 255), rl.NewColor(30, 20, 40, 255))
-	// Starfield
 	for i := 0; i < 200; i++ {
 		rl.DrawPixel(int32((i*73)%ScreenWidth), int32((i*41)%ScreenHeight), rl.NewColor(255, 255, 255, 180))
 	}
@@ -125,10 +100,6 @@ func (g *Game) DrawMainMenu() {
 	}
 	rl.DrawText("Flèches : naviguer  |  Entrée : valider", 450, 590, 22, rl.Gray)
 }
-
-// ═══════════════════════════════════════════════════════════════
-//  CLASS SELECT
-// ═══════════════════════════════════════════════════════════════
 
 func (g *Game) DrawClassSelect() {
 	rl.DrawRectangleGradientV(0, 0, ScreenWidth, ScreenHeight,
@@ -156,10 +127,6 @@ func (g *Game) DrawClassSelect() {
 	}
 	rl.DrawText("Flèches : choisir  |  Entrée : confirmer  |  Échap : retour", 340, 510, 20, rl.Gray)
 }
-
-// ═══════════════════════════════════════════════════════════════
-//  OVERLAYS  (rendered on top of the world)
-// ═══════════════════════════════════════════════════════════════
 
 func (g *Game) DrawInventoryOverlay() {
 	p := &g.Player
@@ -229,7 +196,6 @@ func (g *Game) DrawForgeOverlay() {
 		)
 	}
 
-	// Weapon / armor upgrades
 	rl.DrawText("────────────────────────────────", 350, 398, 18, rl.DarkGray)
 	rl.DrawText(fmt.Sprintf("1 - Upgrade arme   (35 or + 2 cristaux)  Niv.%d", p.WeaponLevel), 350, 416, 18, rl.LightGray)
 	rl.DrawText(fmt.Sprintf("2 - Upgrade armure (35 or + 2 minerais)  Niv.%d", p.ArmorLevel), 350, 440, 18, rl.LightGray)
@@ -243,10 +209,6 @@ func (g *Game) DrawPauseOverlay() {
 	rl.DrawText("P ou Échap pour reprendre", 480, 360, 28, rl.RayWhite)
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  BATTLE SCREEN
-// ═══════════════════════════════════════════════════════════════
-
 func (g *Game) DrawBattle() {
 	if g.Combat == nil {
 		return
@@ -258,7 +220,6 @@ func (g *Game) DrawBattle() {
 		rl.NewColor(18, 12, 18, 255), rl.NewColor(55, 30, 25, 255))
 	rl.DrawText("TACTIFIGHT — COMBAT", 420, 30, 42, rl.NewColor(214, 208, 0, 255))
 
-	// ── Player card ──
 	rl.DrawRectangleRounded(rl.Rectangle{X: 60, Y: 110, Width: 380, Height: 260}, 0.05, 8, rl.NewColor(15, 18, 30, 220))
 	rl.DrawText(p.Name, 80, 130, 28, rl.RayWhite)
 	rl.DrawText(p.Class, 80, 160, 18, rl.LightGray)
@@ -271,7 +232,6 @@ func (g *Game) DrawBattle() {
 		rl.DrawText(fmt.Sprintf("☠️ Empoisonné (%d tours)", p.PoisonTurns), 80, 302, 16, rl.NewColor(160, 240, 100, 255))
 	}
 
-	// ── Enemy card ──
 	en := &cs.Enemy
 	rl.DrawRectangleRounded(rl.Rectangle{X: 840, Y: 110, Width: 380, Height: 260}, 0.05, 8, rl.NewColor(15, 18, 30, 220))
 	rl.DrawText(en.Name, 860, 130, 28, rl.NewColor(255, 120, 120, 255))
@@ -282,7 +242,6 @@ func (g *Game) DrawBattle() {
 		rl.DrawText(fmt.Sprintf("☠️ Empoisonné (%d tours)", en.PoisonTurns), 860, 238, 16, rl.NewColor(160, 240, 100, 255))
 	}
 
-	// ── Action menu ──
 	rl.DrawRectangleRounded(rl.Rectangle{X: 60, Y: 400, Width: 380, Height: 200}, 0.04, 8, rl.NewColor(8, 10, 18, 230))
 	switch cs.SubMenu {
 	case "spell":
@@ -301,13 +260,11 @@ func (g *Game) DrawBattle() {
 		}
 	}
 
-	// ── Battle log ──
 	rl.DrawRectangleRounded(rl.Rectangle{X: 460, Y: 400, Width: 760, Height: 200}, 0.04, 8, rl.NewColor(8, 10, 18, 230))
 	for i, line := range cs.Log {
 		rl.DrawText(line, 480, int32(412+i*22), 18, rl.RayWhite)
 	}
 
-	// ── Phase overlays ──
 	switch cs.Phase {
 	case systems.PhaseVictory:
 		drawPhaseOverlay("🏆 VICTOIRE !", rl.NewColor(40, 160, 60, 200), "Appuie sur Entrée pour continuer")
@@ -317,10 +274,6 @@ func (g *Game) DrawBattle() {
 		drawPhaseOverlay("🏃 FUITE !", rl.NewColor(40, 80, 160, 200), "")
 	}
 }
-
-// ═══════════════════════════════════════════════════════════════
-//  SHARED DRAW HELPERS
-// ═══════════════════════════════════════════════════════════════
 
 func drawBar(x, y, w, h int32, cur, max int, fill, bg rl.Color) {
 	rl.DrawRectangle(x, y, w, h, bg)
@@ -407,8 +360,6 @@ func drawTile(tx, ty int, tile TileType) {
 		rl.DrawRectangle(x, y, TileSize, TileSize, rl.Black)
 	}
 }
-
-// ── String helpers used only for drawing ─────────────────────
 
 func orDash(s string) string {
 	if s == "" {

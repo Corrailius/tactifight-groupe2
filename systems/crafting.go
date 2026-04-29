@@ -6,14 +6,12 @@ import (
 	"tactifight/entities"
 )
 
-// ForgeRecipe describes a craftable item.
 type ForgeRecipe struct {
 	ResultKey string
-	Materials []string // item keys required (case-insensitive)
+	Materials []string
 	GoldCost  int
 }
 
-// ForgeRecipes is the complete list of craftable items.
 var ForgeRecipes = []ForgeRecipe{
 	{
 		ResultKey: "chapeau de rebelle",
@@ -37,7 +35,6 @@ var ForgeRecipes = []ForgeRecipe{
 	},
 }
 
-// CraftItem attempts to craft the recipe at index idx.
 func CraftItem(c *entities.Character, idx int) string {
 	if idx < 0 || idx >= len(ForgeRecipes) {
 		return "Choix invalide."
@@ -51,7 +48,6 @@ func CraftItem(c *entities.Character, idx int) string {
 		return fmt.Sprintf("Pas assez d'or ! (il faut %d or)", recipe.GoldCost)
 	}
 
-	// Check materials using a working copy
 	available := make([]string, len(c.Inventory))
 	copy(available, c.Inventory)
 	for _, mat := range recipe.Materials {
@@ -72,7 +68,6 @@ func CraftItem(c *entities.Character, idx int) string {
 		return "Inventaire plein !"
 	}
 
-	// Commit
 	for _, mat := range recipe.Materials {
 		c.RemoveFromInventory(mat)
 	}
@@ -80,8 +75,6 @@ func CraftItem(c *entities.Character, idx int) string {
 	c.AddToInventory(recipe.ResultKey)
 	return fmt.Sprintf("⚒️  Fabriqué : %s (-%d or).", result.Name, recipe.GoldCost)
 }
-
-// ── Forge upgrades (weapon / armor / repair) ──────────────────────────────────
 
 func UpgradeWeapon(c *entities.Character) string {
 	if c.Gold < 35 || c.Cristaux < 2 {

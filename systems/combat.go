@@ -6,8 +6,6 @@ import (
 	"tactifight/entities"
 )
 
-// ── Combat State ──────────────────────────────────────────────────────────────
-
 type CombatPhase int
 
 const (
@@ -18,24 +16,21 @@ const (
 	PhaseFled
 )
 
-// CombatState is the single source of truth for an active battle.
-// The UI reads it every frame; Update methods mutate it on player input.
 type CombatState struct {
 	Player      *entities.Character
 	Enemy       entities.Monster
 	Phase       CombatPhase
 	Turn        int
-	Log         []string    // battle log lines, newest last (capped at 8)
-	SubMenu     string      // "" | "spell" | "item"
-	ActionIndex int         // highlighted row in the action menu
-	SpellIndex  int         // highlighted row in the spell sub-menu
-	ItemIndex   int         // highlighted row in the item sub-menu
-	FleeChance  int         // percent
-	BrigiteNext bool        // true → spawn Brigite after this fight
+	Log         []string
+	SubMenu     string
+	ActionIndex int
+	SpellIndex  int
+	ItemIndex   int
+	FleeChance  int
+	BrigiteNext bool
 	Rng         *rand.Rand
 }
 
-// NewCombat initialises a battle. Initiative decides who acts first.
 func NewCombat(c *entities.Character, mob entities.Monster, rng *rand.Rand) *CombatState {
 	cs := &CombatState{
 		Player:     c,
@@ -61,9 +56,6 @@ func (cs *CombatState) addLog(msg string) {
 	}
 }
 
-// ── Player actions ────────────────────────────────────────────────────────────
-
-// PlayerAttack executes a basic attack then hands the turn to the enemy.
 func (cs *CombatState) PlayerAttack() {
 	dmg := max(1, cs.Player.WeaponLevel*4+cs.Rng.Intn(6)-2-cs.Enemy.Defense/2)
 	cs.Enemy.HP -= dmg
@@ -77,7 +69,6 @@ func (cs *CombatState) PlayerAttack() {
 	}
 }
 
-// PlayerCastSpell casts the spell at spellIndex from the player's skill list.
 func (cs *CombatState) PlayerCastSpell(spellIndex int) {
 	if spellIndex < 0 || spellIndex >= len(cs.Player.Skills) {
 		cs.addLog("Sort invalide.")
@@ -115,7 +106,6 @@ func (cs *CombatState) PlayerCastSpell(spellIndex int) {
 	}
 }
 
-// PlayerUseItem uses the item at itemIndex from the inventory.
 func (cs *CombatState) PlayerUseItem(itemIndex int) {
 	if itemIndex < 0 || itemIndex >= len(cs.Player.Inventory) {
 		cs.addLog("Choix invalide.")
@@ -164,7 +154,6 @@ func (cs *CombatState) PlayerUseItem(itemIndex int) {
 	}
 }
 
-// PlayerFlee attempts to flee the battle.
 func (cs *CombatState) PlayerFlee() {
 	if cs.Rng.Intn(100) < cs.FleeChance {
 		cs.addLog("🏃 Fuite réussie !")
@@ -175,8 +164,6 @@ func (cs *CombatState) PlayerFlee() {
 	}
 }
 
-// ── Turn management ───────────────────────────────────────────────────────────
-
 func (cs *CombatState) endPlayerTurn() {
 	if cs.Phase != PhasePlayerTurn {
 		return
@@ -184,7 +171,6 @@ func (cs *CombatState) endPlayerTurn() {
 	cs.Phase = PhaseEnemyTurn
 	cs.Turn++
 
-	// Player poison tick
 	if msg := cs.Player.ApplyPoison(); msg != "" {
 		cs.addLog(msg)
 	}
@@ -194,7 +180,6 @@ func (cs *CombatState) endPlayerTurn() {
 		return
 	}
 
-	// Enemy acts
 	msgs := entities.EnemyTurn(&cs.Enemy, cs.Player, cs.Turn, cs.Rng)
 	for _, m := range msgs {
 		cs.addLog(m)
@@ -207,8 +192,6 @@ func (cs *CombatState) endPlayerTurn() {
 	}
 	cs.Phase = PhasePlayerTurn
 }
-
-// ── Win / loss ────────────────────────────────────────────────────────────────
 
 func (cs *CombatState) checkEnemyDead() {
 	if !cs.Enemy.IsDead() {
@@ -242,7 +225,6 @@ func (cs *CombatState) checkEnemyDead() {
 	}
 }
 
-// OnDefeat resurrects the player. Call when the player dismisses the defeat screen.
 func (cs *CombatState) OnDefeat() {
 	cs.Player.Resurrect()
 }

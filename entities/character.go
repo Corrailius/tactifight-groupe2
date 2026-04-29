@@ -6,50 +6,39 @@ import (
 	"unicode"
 )
 
-// ── Equipment ─────────────────────────────────────────────────────────────────
-
 type Equipment struct {
 	Head  string
 	Torso string
 	Feet  string
 }
 
-// ── Character ─────────────────────────────────────────────────────────────────
-
 type Character struct {
-	// Identity
 	Name  string
-	Class string // "Assassin" | "Sentinelle" | "Tank"
+	Class string
 
-	// Progression
 	Level    int
 	XP       int
 	XPToNext int
-	Etage    int // current dungeon floor (boss at 20)
+	Etage    int
 
-	// Combat stats
 	MaxHP      int
 	HP         int
 	MaxMana    int
 	Mana       int
 	Initiative int
 
-	// Economy
 	Gold     int
 	Cristaux int
 	Minerais int
 
-	// Inventory / gear
 	Inventory         []string
 	InventoryCapacity int
 	UpgradeCount      int
 	Equipment         Equipment
-	Skills            []string // known spell names
+	Skills            []string
 
-	// Status effects
 	PoisonTurns int
 
-	// World position (used by Raylib renderer)
 	X       float32
 	Y       float32
 	W       float32
@@ -58,12 +47,9 @@ type Character struct {
 	FacingY float32
 	World   string
 
-	// Gear levels (for forge UI)
 	WeaponLevel int
 	ArmorLevel  int
 }
-
-// ── Constructor ───────────────────────────────────────────────────────────────
 
 func NewCharacter(name, class string) Character {
 	c := Character{
@@ -102,10 +88,6 @@ func (c *Character) ApplyClassStats() {
 	}
 }
 
-// ── Levelling ─────────────────────────────────────────────────────────────────
-
-// GainXP adds XP and handles level-ups.
-// Returns log messages for the UI to display.
 func (c *Character) GainXP(amount int) []string {
 	var msgs []string
 	msgs = append(msgs, fmt.Sprintf("%s gagne %d XP !", c.Name, amount))
@@ -129,8 +111,6 @@ func (c *Character) GainXP(amount int) []string {
 	}
 	return msgs
 }
-
-// ── Equipment ────────────────────────────────────────────────────────────────
 
 func (c *Character) Equip(item string) string {
 	lower := strings.ToLower(item)
@@ -187,8 +167,6 @@ func (c *Character) RecalcMaxHP() {
 	}
 }
 
-// ── Inventory ────────────────────────────────────────────────────────────────
-
 func (c *Character) AddToInventory(item string) bool {
 	if len(c.Inventory) >= c.InventoryCapacity {
 		return false
@@ -216,8 +194,6 @@ func (c *Character) UpgradeInventorySlot() string {
 	return fmt.Sprintf("Inventaire agrandi ! Capacité : %d (%d/3)", c.InventoryCapacity, c.UpgradeCount)
 }
 
-// ── Status ───────────────────────────────────────────────────────────────────
-
 func (c *Character) IsDead() bool { return c.HP <= 0 }
 
 func (c *Character) Resurrect() {
@@ -225,8 +201,6 @@ func (c *Character) Resurrect() {
 	c.Mana = c.MaxMana / 2
 }
 
-// ApplyPoison deals 10 damage if poisoned and ticks the counter down.
-// Returns a log message, or "" if not poisoned.
 func (c *Character) ApplyPoison() string {
 	if c.PoisonTurns <= 0 {
 		return ""
@@ -238,8 +212,6 @@ func (c *Character) ApplyPoison() string {
 	c.PoisonTurns--
 	return fmt.Sprintf("☠️ %s souffre du poison ! (%d/%d PV)", c.Name, c.HP, c.MaxHP)
 }
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
 func ContainsStr(slice []string, s string) bool {
 	for _, v := range slice {

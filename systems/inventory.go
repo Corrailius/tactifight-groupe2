@@ -5,8 +5,6 @@ import (
 	"tactifight/entities"
 )
 
-// UseItemOutOfCombat applies an item from the character's inventory (hub / inventory screen).
-// Returns a log message. Items that are only usable in combat return an error message.
 func UseItemOutOfCombat(c *entities.Character, idx int) string {
 	if idx < 0 || idx >= len(c.Inventory) {
 		return "Choix invalide."
@@ -40,7 +38,7 @@ func UseItemOutOfCombat(c *entities.Character, idx int) string {
 		return "La potion de poison ne peut être utilisée qu'en combat !"
 
 	case "gear":
-		msg := c.Equip(name) // Equip handles removal from inventory
+		msg := c.Equip(name)
 		return msg
 
 	case "equip":

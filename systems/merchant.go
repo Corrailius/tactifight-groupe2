@@ -5,13 +5,11 @@ import (
 	"tactifight/entities"
 )
 
-// ShopEntry is one item for sale at the merchant.
 type ShopEntry struct {
 	ItemKey string
 	Price   int
 }
 
-// MerchantStock is the full shop catalogue.
 var MerchantStock = []ShopEntry{
 	{"potion de vie", 3},
 	{"potion de poison", 6},
@@ -23,8 +21,6 @@ var MerchantStock = []ShopEntry{
 	{"amélioration d'inventaire", 30},
 }
 
-// BuyItem attempts to purchase the item at index idx from the merchant.
-// Returns a result message.
 func BuyItem(c *entities.Character, idx int) string {
 	if idx < 0 || idx >= len(MerchantStock) {
 		return "Choix invalide."
