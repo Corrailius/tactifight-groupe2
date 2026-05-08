@@ -126,6 +126,7 @@ func (g *Game) DrawHUD() {
 	rl.DrawRectangle(0, 0, ScreenWidth, 68, rl.NewColor(8, 10, 18, 230))
 	rl.DrawLine(0, 68, ScreenWidth, 68, rl.NewColor(214, 208, 0, 180))
 	rl.DrawText(fmt.Sprintf("TACTIFIGHT | %s | Étage %d", g.CurrentMap.Name, p.Etage), 18, 10, 22, rl.NewColor(214, 208, 0, 255))
+	drawGreekKeyLine(14, 32, ScreenWidth-28, 10, rl.NewColor(214, 208, 0, 220))
 
 	drawBar(18, 42, 140, 14, p.HP, p.MaxHP, rl.NewColor(80, 200, 100, 255), rl.NewColor(40, 80, 50, 255))
 	rl.DrawText(fmt.Sprintf("PV %d/%d", p.HP, p.MaxHP), 168, 44, 16, rl.RayWhite)
@@ -144,6 +145,26 @@ func (g *Game) DrawHUD() {
 	}
 	rl.DrawText("WASD:déplacer  E:interagir  I:inventaire  ,:carte  Échap:pause", 18, int32(ScreenHeight-36), 18, rl.Gray)
 	rl.DrawText(g.BottomMessage, 18, int32(ScreenHeight-36), 18, rl.RayWhite)
+}
+
+func drawGreekKeyLine(x, y, width, size int, color rl.Color) {
+	if width <= 0 || size <= 0 {
+		return
+	}
+
+	step := size * 2
+	for px := x; px+step <= x+width; px += step {
+		x0 := int32(px)
+		x1 := int32(px + size)
+		x2 := int32(px + size/2)
+		y0 := int32(y)
+		y1 := int32(y + size)
+
+		rl.DrawLine(x0, y0, x1, y0, color)
+		rl.DrawLine(x1, y0, x1, y1, color)
+		rl.DrawLine(x1, y1, x2, y1, color)
+		rl.DrawLine(x2, y1, x2, y0+int32(size/2), color)
+	}
 }
 
 func (g *Game) drawMiniMap(x, y, width, height int) {
@@ -279,13 +300,36 @@ func drawBar(x, y, width, height, value, max int, fillColor, backColor rl.Color)
 }
 
 func drawOverlayPanel(x, y, width, height int, title string) {
-	rl.DrawRectangle(int32(x), int32(y), int32(width), int32(height), rl.NewColor(12, 14, 22, 220))
-	rl.DrawRectangleLines(int32(x), int32(y), int32(width), int32(height), rl.NewColor(214, 208, 0, 255))
-	rl.DrawText(title, int32(x+18), int32(y+18), 24, rl.NewColor(214, 208, 0, 255))
+	drawGreekPanel(x, y, width, height, title)
+}
+
+func drawGreekPanel(x, y, width, height int, title string) {
+	panel := rl.NewColor(24, 20, 14, 200)
+	border := rl.NewColor(220, 190, 50, 255)
+	accent := rl.NewColor(235, 210, 110, 255)
+
+	rl.DrawRectangle(int32(x+10), int32(y+10), int32(width-20), int32(height-20), panel)
+	rl.DrawRectangleLinesEx(rl.NewRectangle(float32(x+10), float32(y+10), float32(width-20), float32(height-20)), 2, border)
+
+	rl.DrawRectangle(int32(x+16), int32(y+18), int32(width-32), 2, accent)
+	rl.DrawRectangle(int32(x+16), int32(y+height-20), int32(width-32), 2, accent)
+
+	rl.DrawText(title, int32(x+26), int32(y+26), 28, border)
+}
+
+func (g *Game) drawMenuBackgroundScreen() {
+	if g.MenuBackground.ID != 0 {
+		src := rl.NewRectangle(0, 0, float32(g.MenuBackground.Width), float32(g.MenuBackground.Height))
+		dest := rl.NewRectangle(0, 0, ScreenWidth, ScreenHeight)
+		origin := rl.NewVector2(0, 0)
+		rl.DrawTexturePro(g.MenuBackground, src, dest, origin, 0, rl.White)
+		rl.DrawRectangle(0, 0, ScreenWidth, ScreenHeight, rl.NewColor(0, 0, 0, 90))
+	}
 }
 
 func (g *Game) DrawMainMenu() {
-	drawOverlayPanel(340, 160, 600, 360, "Tactifight")
+	g.drawMenuBackgroundScreen()
+	drawGreekPanel(340, 160, 600, 360, "Tactifight")
 	options := []string{"Démarrer", "Choisir une classe", "Quitter"}
 	for i, opt := range options {
 		color := rl.Gray
@@ -313,11 +357,11 @@ func (g *Game) DrawInventoryOverlay() {
 	drawOverlayPanel(160, 100, 960, 520, "Inventaire")
 	y := 150
 	if len(g.Player.Inventory) == 0 {
-		rl.DrawText("Inventaire vide.", 200, int32(y), 22, rl.LightGray)
+		rl.DrawText("Inventaire vide.", 200, int32(y), 22, rl.NewColor(230, 220, 180, 255))
 		return
 	}
 	for i, item := range g.Player.Inventory {
-		rl.DrawText(item, 200, int32(y+30*i), 20, rl.RayWhite)
+		rl.DrawText(item, 200, int32(y+30*i), 20, rl.NewColor(230, 220, 180, 255))
 	}
 }
 
