@@ -51,13 +51,13 @@ type NPC struct {
 	Color     rl.Color
 	Dialogues []string
 }
-
+// avec world x , y : je peux définir ou je vais placer mon objet dans la map 
 type Building struct {
-	AssetID  int
-	WorldX   int
-	WorldY   int
-	Collides bool
-	Visible  bool
+	AssetID  int // importe les objets ( images) id reconnu en fonction du nom de l'image ex: 49.png , id = 49
+	WorldX   int // coordonée en horizontal
+	WorldY   int // coordonée en vertical
+	Collides bool // donner des collisions ou pas 
+	Visible  bool // définir si l'objet va être affiché ou pas 
 	HitW     int
 	HitH     int
 }
@@ -100,6 +100,7 @@ type Game struct {
 	ClassIndex    int
 	ShopIndex     int
 	ForgeIndex    int
+	ShowMap       bool
 
 	TerrainTex  rl.Texture2D
 	BuildingTex rl.Texture2D
@@ -296,12 +297,24 @@ func (g *Game) updateClassSelect() {
 func (g *Game) updateWorld(dt float32) {
 	g.Interaction = ""
 
+	if g.ShowMap {
+		if rl.IsKeyPressed(rl.KeyComma) || rl.IsKeyPressed(rl.KeyEscape) {
+			g.ShowMap = false
+			g.BottomMessage = ""
+		}
+		return
+	}
+
 	if rl.IsKeyPressed(rl.KeyEscape) {
 		g.Mode = ModePause
 		return
 	}
 	if rl.IsKeyPressed(rl.KeyI) {
 		g.Mode = ModeInventory
+		return
+	}
+	if rl.IsKeyPressed(rl.KeyComma) {
+		g.ShowMap = true
 		return
 	}
 
@@ -536,6 +549,10 @@ func isHouseAsset(id int) bool {
 	return id >= 1 && id <= 23
 }
 
+func isWallAsset(id int) bool {
+	return id == 72 || id == 74 || id == 77 || id == 78 || id == 79
+}
+
 func houseVisualOffset(id int) (float32, float32) {
 	// Ajustements pixel-perfect par sprite maison.
 	switch id {
@@ -566,6 +583,9 @@ func getBuildingDrawPosition(b Building, tex rl.Texture2D) (float32, float32) {
 		ox, oy := houseVisualOffset(b.AssetID)
 		x += ox
 		y += oy
+	} else if isWallAsset(b.AssetID) {
+		x -= float32(tex.Width-TileSize) / 2
+		y -= float32(tex.Height - TileSize)
 	}
 	return x, y
 }

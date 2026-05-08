@@ -47,6 +47,10 @@ func (g *Game) DrawWorld() {
 	g.drawPlayer()
 	rl.EndMode2D()
 	g.DrawHUD()
+	g.drawMiniMap(16, 92, 180, 130)
+	if g.ShowMap {
+		g.DrawMapOverlay()
+	}
 }
 
 func drawTextureAsTile(tex rl.Texture2D, worldX, worldY int) {
@@ -138,8 +142,128 @@ func (g *Game) DrawHUD() {
 	if g.Interaction != "" {
 		rl.DrawText(g.Interaction, 18, int32(ScreenHeight-62), 20, rl.NewColor(120, 200, 255, 255))
 	}
-	rl.DrawText("WASD:déplacer  E:interagir  I:inventaire  Échap:pause", 18, int32(ScreenHeight-36), 18, rl.Gray)
+	rl.DrawText("WASD:déplacer  E:interagir  I:inventaire  ,:carte  Échap:pause", 18, int32(ScreenHeight-36), 18, rl.Gray)
 	rl.DrawText(g.BottomMessage, 18, int32(ScreenHeight-36), 18, rl.RayWhite)
+}
+
+func (g *Game) drawMiniMap(x, y, width, height int) {
+	rl.DrawRectangle(int32(x), int32(y), int32(width), int32(height), rl.NewColor(10, 14, 28, 200))
+	rl.DrawRectangleLines(int32(x), int32(y), int32(width), int32(height), rl.NewColor(214, 208, 0, 255))
+	mapWidth := float32(g.CurrentMap.Width)
+	mapHeight := float32(g.CurrentMap.Height)
+	tileSize := float32(width-16) / mapWidth
+	if float32(height-16)/mapHeight < tileSize {
+		tileSize = float32(height-16) / mapHeight
+	}
+	if tileSize < 1 {
+		tileSize = 1
+	}
+	mapW := mapWidth * tileSize
+	mapH := mapHeight * tileSize
+	mapX := float32(x) + (float32(width)-mapW)/2
+	mapY := float32(y) + (float32(height)-mapH)/2
+
+	for ty := 0; ty < g.CurrentMap.Height; ty++ {
+		for tx := 0; tx < g.CurrentMap.Width; tx++ {
+			c := mapTileColor(g.CurrentMap.Tiles[ty][tx])
+			rl.DrawRectangle(int32(mapX+float32(tx)*tileSize), int32(mapY+float32(ty)*tileSize), int32(tileSize+0.999), int32(tileSize+0.999), c)
+		}
+	}
+
+	playerTx := int(g.Player.X) / TileSize
+	playerTy := int(g.Player.Y) / TileSize
+	px := mapX + float32(playerTx)*tileSize
+	py := mapY + float32(playerTy)*tileSize
+	markerSize := int32(tileSize + 2.999)
+	rl.DrawRectangle(int32(px)-1, int32(py)-1, markerSize, markerSize, rl.NewColor(60, 140, 220, 255))
+	rl.DrawText("Mini-carte", int32(x+12), int32(y+12), 14, rl.LightGray)
+}
+
+func (g *Game) DrawMapOverlay() {
+	overlayWidth := ScreenWidth - 40
+	overlayHeight := ScreenHeight - 96
+	overlayX := 20
+	overlayY := 78
+	drawOverlayPanel(overlayX, overlayY, overlayWidth, overlayHeight, "Carte du monde")
+	g.drawMapPreview(overlayX+24, overlayY+72, overlayWidth-48, overlayHeight-120)
+	legendX := overlayX + overlayWidth - 220
+	legendY := overlayY + 86
+	rl.DrawText("Légende:", int32(legendX), int32(legendY), 18, rl.LightGray)
+	rl.DrawRectangle(int32(legendX), int32(legendY+28), 16, 16, rl.NewColor(60, 140, 220, 255))
+	rl.DrawText("Joueur", int32(legendX+24), int32(legendY+44), 16, rl.LightGray)
+	rl.DrawRectangle(int32(legendX), int32(legendY+54), 16, 16, rl.NewColor(180, 120, 50, 200))
+	rl.DrawText("Bâtiment", int32(legendX+24), int32(legendY+70), 16, rl.LightGray)
+	rl.DrawRectangle(int32(legendX), int32(legendY+80), 16, 16, rl.NewColor(40, 100, 40, 220))
+	rl.DrawText("Arbre", int32(legendX+24), int32(legendY+96), 16, rl.LightGray)
+	rl.DrawRectangle(int32(legendX), int32(legendY+106), 16, 16, rl.NewColor(100, 180, 240, 200))
+	rl.DrawText("Sortie / warp", int32(legendX+24), int32(legendY+122), 16, rl.LightGray)
+	rl.DrawText(",: fermer la carte", int32(overlayX+24), int32(overlayY+overlayHeight-36), 18, rl.LightGray)
+}
+
+func (g *Game) drawMapPreview(x, y, width, height int) {
+	mapWidth := float32(g.CurrentMap.Width)
+	mapHeight := float32(g.CurrentMap.Height)
+	tileSize := float32(width) / mapWidth
+	if float32(height)/mapHeight < tileSize {
+		tileSize = float32(height) / mapHeight
+	}
+	offsetX := float32(x) + float32(width)/2 - (mapWidth*tileSize)/2
+	offsetY := float32(y) + float32(height)/2 - (mapHeight*tileSize)/2
+
+	for ty := 0; ty < g.CurrentMap.Height; ty++ {
+		for tx := 0; tx < g.CurrentMap.Width; tx++ {
+			c := mapTileColor(g.CurrentMap.Tiles[ty][tx])
+			rl.DrawRectangle(int32(offsetX+float32(tx)*tileSize), int32(offsetY+float32(ty)*tileSize), int32(tileSize+0.999), int32(tileSize+0.999), c)
+		}
+	}
+
+	for _, b := range g.CurrentMap.Buildings {
+		bx := float32(b.WorldX) / float32(TileSize)
+		by := float32(b.WorldY) / float32(TileSize)
+		c := mapObjectColor(b.AssetID)
+		rl.DrawRectangle(int32(offsetX+bx*tileSize), int32(offsetY+by*tileSize), int32(tileSize+0.999), int32(tileSize+0.999), c)
+	}
+
+	for _, w := range g.CurrentMap.Warps {
+		wx := float32(w.X)
+		wy := float32(w.Y)
+		rl.DrawRectangle(int32(offsetX+wx*tileSize), int32(offsetY+wy*tileSize), int32(tileSize+0.999), int32(tileSize+0.999), rl.NewColor(100, 180, 240, 220))
+	}
+
+	playerX := g.Player.X / float32(TileSize)
+	playerY := g.Player.Y / float32(TileSize)
+	markerSize := int32(tileSize + 3.999)
+	px := int32(offsetX+playerX*tileSize) - 1
+	py := int32(offsetY+playerY*tileSize) - 1
+	rl.DrawRectangle(px, py, markerSize, markerSize, rl.NewColor(60, 140, 220, 255))
+}
+
+func mapTileColor(tile TileType) rl.Color {
+	switch tile {
+	case TileSand:
+		return rl.NewColor(220, 200, 130, 255)
+	case TileGrass:
+		return rl.NewColor(75, 140, 60, 255)
+	case TileStone:
+		return rl.NewColor(140, 140, 140, 255)
+	case TileWater:
+		return rl.NewColor(70, 110, 200, 255)
+	case TileWood:
+		return rl.NewColor(120, 90, 50, 255)
+	case TileRoadA, TileRoadB, TileRoute80:
+		return rl.NewColor(105, 105, 105, 255)
+	default:
+		return rl.NewColor(80, 100, 130, 255)
+	}
+}
+
+func mapObjectColor(assetID int) rl.Color {
+	switch assetID {
+	case 31, 32, 33, 34:
+		return rl.NewColor(40, 100, 40, 220)
+	default:
+		return rl.NewColor(180, 120, 50, 200)
+	}
 }
 
 func drawBar(x, y, width, height, value, max int, fillColor, backColor rl.Color) {

@@ -3,14 +3,14 @@ package game
 // Limites cité / place centrale (utilisées aussi par draw.go pour le fond marbre)
 const (
 	greekCityX1 = 16
-	greekCityY1 = 8
+	greekCityY1 = 24
 	greekCityX2 = 168
 	greekCityY2 = 148 // un peu plus d'espace au sud avant la mer (150)
 
-	greekPlazaX1 = 68
-	greekPlazaY1 = 24
-	greekPlazaX2 = 116
-	greekPlazaY2 = 68
+	greekPlazaX1 = 60
+	greekPlazaY1 = 18
+	greekPlazaX2 = 136
+	greekPlazaY2 = 78
 
 	greekRoadTop = 20
 	greekRoadMid = 70
@@ -39,7 +39,7 @@ func buildGreekCityMap() *GameMap {
 	fillRect(tiles, 0, 150, w-1, h-1, TileWater)
 	fillRect(tiles, 70, 144, 170, 149, TileWood)
 
-	fillRect(tiles, 0, 0, 15, h-1, TileSand)
+	fillRect(tiles, 0, 0, 35, h-1, TileSand)
 	fillRect(tiles, 170, 0, w-1, h-1, TileGrass)
 
 	cx1, cy1 := greekCityX1, greekCityY1
@@ -65,6 +65,11 @@ func buildGreekCityMap() *GameMap {
 	fillRect(tiles, vCenter, cy1+4, vCenter+roadW-1, plazaY1-1, TileRoute80)
 	fillRect(tiles, vCenter, plazaY2+1, vCenter+roadW-1, cy2-4, TileRoute80)
 
+	// Délimitation fine de la cité avec des routes aux bords.
+	fillRect(tiles, cx1, cy1, cx2, cy1, TileRoute80)
+	fillRect(tiles, cx1, cy1, cx1, cy2, TileRoute80)
+	fillRect(tiles, cx2, cy1, cx2, cy2, TileRoute80)
+
 	for _, hy := range []int{hyTop, hyMid, hyBot} {
 		fillRect(tiles, cx1, hy, cx2, hy+roadW-1, TileRoute80)
 	}
@@ -86,41 +91,31 @@ func buildGreekCityMap() *GameMap {
 
 	buildings := []Building{}
 
-	// Murailles
-	buildings = append(buildings, placeBuilding(74, cx1+2, cy1+1, true))
-	buildings = append(buildings, placeBuilding(72, cx2-6, cy1+1, true))
-	buildings = append(buildings, placeBuilding(76, cx1+2, cy2-10, true))
-	buildings = append(buildings, placeBuilding(75, cx2-6, cy2-10, true))
-	for x := cx1 + 10; x <= cx2-14; x += 8 {
-		buildings = append(buildings, placeBuilding(77, x, cy1+1, true))
-	}
-	for x := cx1 + 10; x <= cx2-14; x += 8 {
-		buildings = append(buildings, placeBuilding(79, x, cy2-10, true))
-	}
-	for y := cy1 + 12; y <= cy2-22; y += 10 {
-		buildings = append(buildings, placeBuilding(78, cx1+1, y, true))
-		buildings = append(buildings, placeBuilding(78, cx2-8, y, true))
-	}
+	// Pas de fortifications pour le moment.
 
 	// Grands monuments : pas de collision pleine texture (sinon la place est impraticable).
 	buildings = append(buildings, placeBuilding(43, 88, 30, false))
 	buildings = append(buildings, placeBuilding(42, 82, 46, false))
 
 	// Boutiques : même raison (hitbox sprite » tuile).
-	buildings = append(buildings, placeBuilding(2, 48, 28, false))
-	buildings = append(buildings, placeBuilding(3, 48, 54, false))
-	buildings = append(buildings, placeBuilding(4, 124, 28, false))
+	buildings = append(buildings, placeBuilding(2, 72, 64, false))
+	buildings = append(buildings, placeBuilding(3, 96, 64, false))
+	buildings = append(buildings, placeBuilding(4, 120, 64, false))
 
 	houseAssets := []int{19, 20, 21, 22, 23}
 	houses := [][2]int{
-		{28, 12}, {54, 12}, {88, 12}, {124, 12}, {152, 12},
-		{32, 44}, {32, 92},
-		{154, 44}, {154, 92},
-		{138, 38},
-		{30, 128}, {34, 136},
-		{58, 128}, {62, 136},
-		{88, 128}, {92, 136},
-		{118, 128}, {122, 136},
+		// Rangée supérieure
+		{18, 12}, {34, 12}, {54, 12}, {88, 12}, {124, 12}, {152, 12},
+		// Maisons autour de la place et dans les quartiers centraux
+		{18, 44}, {18, 56}, {34, 44}, {34, 56},
+		{60, 44}, {60, 56}, {100, 44}, {100, 56},
+		{154, 44}, {154, 56},
+		// Quartier sud central
+		{72, 100}, {88, 100}, {104, 100},
+		// Bas de la cité
+		{30, 128}, {34, 136}, {58, 128}, {62, 136},
+		{88, 128}, {92, 136}, {118, 128}, {122, 136},
+		{18, 92}, {18, 112}, {154, 92}, {154, 112},
 	}
 	for i, p := range houses {
 		buildings = append(buildings, placeBuilding(houseAssets[i%len(houseAssets)], p[0], p[1], true))
