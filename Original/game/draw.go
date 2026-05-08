@@ -14,10 +14,10 @@ func (g *Game) DrawWorld() {
 	// Sous-couche de lisibilité: fond marbre gris dans la cité
 	// pour éviter tout "trou noir" entre sprites transparents.
 	rl.DrawRectangle(
-		20*TileSize,
-		8*TileSize,
-		(98-20+1)*TileSize,
-		(72-8+1)*TileSize,
+		greekCityX1*TileSize,
+		greekCityY1*TileSize,
+		(greekCityX2-greekCityX1+1)*TileSize,
+		(greekCityY2-greekCityY1+1)*TileSize,
 		rl.NewColor(172, 172, 178, 255),
 	)
 
@@ -37,7 +37,8 @@ func (g *Game) DrawWorld() {
 			continue
 		}
 		tex := g.getFirstplanTexture(b.AssetID)
-		rl.DrawTexture(tex, int32(b.WorldX), int32(b.WorldY), rl.White)
+		drawX, drawY := getBuildingDrawPosition(b, tex)
+		rl.DrawTexture(tex, int32(drawX), int32(drawY), rl.White)
 	}
 	rl.EndShaderMode()
 
@@ -75,6 +76,8 @@ func terrainTextureID(tile TileType) int {
 		return 50
 	case TileRoadB:
 		return 51
+	case TileRoute80:
+		return secondplanRoutesTexID
 	default:
 		return 57
 	}

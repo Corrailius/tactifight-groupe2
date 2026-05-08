@@ -31,7 +31,10 @@ const (
 	TileWood
 	TileRoadA
 	TileRoadB
+	TileRoute80 // routes façonnage (secondplan/80-routes.png)
 )
+
+const secondplanRoutesTexID = 80
 
 type Warp struct {
 	X, Y      int
@@ -179,8 +182,9 @@ func assetPath(parts ...string) string {
 
 func (g *Game) ResetPlayer(name, class string) {
 	g.Player = entities.NewCharacter(name, class)
-	g.Player.X = float32(58*TileSize + TileSize/2)
-	g.Player.Y = float32(40*TileSize + TileSize/2)
+	// Spawn sur la grande place (pierre), au centre du hub cité
+	g.Player.X = float32(92*TileSize + TileSize/2)
+	g.Player.Y = float32(44*TileSize + TileSize/2)
 	g.Player.World = g.CurrentMap.Name
 }
 
@@ -451,6 +455,7 @@ func (g *Game) collides(px, py float32) bool {
 			continue
 		}
 		tex := g.getFirstplanTexture(b.AssetID)
+		drawX, drawY := getBuildingDrawPosition(b, tex)
 		w := float32(tex.Width)
 		h := float32(tex.Height)
 		if b.HitW > 0 {
@@ -460,8 +465,8 @@ func (g *Game) collides(px, py float32) bool {
 			h = float32(b.HitH)
 		}
 		obstacle := rl.Rectangle{
-			X:      float32(b.WorldX),
-			Y:      float32(b.WorldY),
+			X:      drawX,
+			Y:      drawY,
 			Width:  w,
 			Height: h,
 		}
@@ -472,11 +477,39 @@ func (g *Game) collides(px, py float32) bool {
 	return false
 }
 
+func firstplanFileName(id int) string {
+	switch id {
+	case 72:
+		return "72-coin_superieur_droit.png"
+	case 74:
+		return "74-coin_superieur_gauche.png"
+	case 75:
+		return "75-coin_inferieur_droit.png"
+	case 76:
+		return "76-coin_inferieur_gauche.png"
+	case 77:
+		return "77-muraille_superieure.png"
+	case 78:
+		return "78-muraille_cote_gauche_et_droit.png"
+	case 79:
+		return "79-muraille_inferieur.png"
+	default:
+		return itoa(id) + ".png"
+	}
+}
+
+func secondplanFileName(id int) string {
+	if id == secondplanRoutesTexID {
+		return "80-routes.png"
+	}
+	return itoa(id) + ".png"
+}
+
 func (g *Game) getFirstplanTexture(id int) rl.Texture2D {
 	if tex, ok := g.Firstplan[id]; ok {
 		return tex
 	}
-	p := assetPath("map", "firstplan", itoa(id)+".png")
+	p := assetPath("map", "firstplan", firstplanFileName(id))
 	img := rl.LoadImage(p)
 	// Supprime le matte noir (y compris noirs "presque noirs")
 	// laissé par certaines découpes de sprites.
@@ -493,10 +526,48 @@ func (g *Game) getSecondplanTexture(id int) rl.Texture2D {
 	if tex, ok := g.Secondplan[id]; ok {
 		return tex
 	}
-	p := assetPath("map", "secondplan", itoa(id)+".png")
+	p := assetPath("map", "secondplan", secondplanFileName(id))
 	tex := rl.LoadTexture(p)
 	g.Secondplan[id] = tex
 	return tex
+}
+
+func isHouseAsset(id int) bool {
+	return id >= 1 && id <= 23
+}
+
+func houseVisualOffset(id int) (float32, float32) {
+	// Ajustements pixel-perfect par sprite maison.
+	switch id {
+	case 19:
+		return -3, 0
+	case 20:
+		return -2, 0
+	case 21:
+		return -1, 0
+	case 22:
+		return -3, 0
+	case 23:
+		return -3, 0
+	default:
+		return 0, 0
+	}
+}
+
+func getBuildingDrawPosition(b Building, tex rl.Texture2D) (float32, float32) {
+	x := float32(b.WorldX)
+	y := float32(b.WorldY)
+
+	// Les maisons sont alignées au bas-centre de la case terrain
+	// pour rester bien centrées sur les dalles claires.
+	if isHouseAsset(b.AssetID) {
+		x -= float32(tex.Width-TileSize) / 2
+		y -= float32(tex.Height - TileSize)
+		ox, oy := houseVisualOffset(b.AssetID)
+		x += ox
+		y += oy
+	}
+	return x, y
 }
 
 func (g *Game) updateContextHint() {
