@@ -51,13 +51,14 @@ type NPC struct {
 	Color     rl.Color
 	Dialogues []string
 }
-// avec world x , y : je peux définir ou je vais placer mon objet dans la map 
+
+// avec world x , y : je peux définir ou je vais placer mon objet dans la map
 type Building struct {
-	AssetID  int // importe les objets ( images) id reconnu en fonction du nom de l'image ex: 49.png , id = 49
-	WorldX   int // coordonée en horizontal
-	WorldY   int // coordonée en vertical
-	Collides bool // donner des collisions ou pas 
-	Visible  bool // définir si l'objet va être affiché ou pas 
+	AssetID  int  // importe les objets ( images) id reconnu en fonction du nom de l'image ex: 49.png , id = 49
+	WorldX   int  // coordonée en horizontal
+	WorldY   int  // coordonée en vertical
+	Collides bool // donner des collisions ou pas
+	Visible  bool // définir si l'objet va être affiché ou pas
 	HitW     int
 	HitH     int
 }
@@ -102,11 +103,12 @@ type Game struct {
 	ForgeIndex    int
 	ShowMap       bool
 
-	TerrainTex  rl.Texture2D
-	BuildingTex rl.Texture2D
-	Firstplan   map[int]rl.Texture2D
-	Secondplan  map[int]rl.Texture2D
-	BuildingFx  rl.Shader
+	TerrainTex     rl.Texture2D
+	BuildingTex    rl.Texture2D
+	Firstplan      map[int]rl.Texture2D
+	Secondplan     map[int]rl.Texture2D
+	BuildingFx     rl.Shader
+	MenuBackground rl.Texture2D
 }
 
 func New() *Game {
@@ -126,6 +128,7 @@ func New() *Game {
 
 	g.TerrainTex = rl.LoadTexture(assetPath("map", "secondplan", "terrain_32px.png"))
 	g.BuildingTex = rl.LoadTexture(assetPath("map", "firstplan", "buildings_32px.png"))
+	g.MenuBackground = rl.LoadTexture(assetPath("ui", "back-uimenu-maison.png"))
 	g.Firstplan = make(map[int]rl.Texture2D)
 	g.Secondplan = make(map[int]rl.Texture2D)
 	g.BuildingFx = rl.LoadShaderFromMemory("", buildingMatteFragmentShader)
