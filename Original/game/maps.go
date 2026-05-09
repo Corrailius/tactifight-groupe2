@@ -1,5 +1,7 @@
 package game
 
+import rl "github.com/gen2brain/raylib-go/raylib"
+
 // Limites cité / place centrale (utilisées aussi par draw.go pour le fond marbre)
 const (
 	greekCityX1 = 16
@@ -136,13 +138,40 @@ func BuildGreekCityMap() *GameMap {
 		}
 	}
 
+	npcs := []NPC{
+		{
+			Name:      "Aristée",
+			Role:      "Marchand",
+			X:         float32(72*TileSize + TileSize/2),
+			Y:         float32(65*TileSize + TileSize/2),
+			Color:     rl.NewColor(200, 140, 60, 255),
+			Dialogues: []string{"Bienvenue ! Je vends les meilleurs équipements de la cité."},
+		},
+		{
+			Name:      "Calliope",
+			Role:      "Marchand",
+			X:         float32(96*TileSize + TileSize/2),
+			Y:         float32(65*TileSize + TileSize/2),
+			Color:     rl.NewColor(180, 160, 70, 255),
+			Dialogues: []string{"Tout ce dont vous avez besoin pour votre prochaine aventure !"},
+		},
+		{
+			Name:      "Thésée",
+			Role:      "Marchand",
+			X:         float32(120*TileSize + TileSize/2),
+			Y:         float32(65*TileSize + TileSize/2),
+			Color:     rl.NewColor(170, 120, 90, 255),
+			Dialogues: []string{"Approchez, soldat ; mes armes sont à la hauteur !"},
+		},
+	}
+
 	return &GameMap{
 		Name:        "Cité Grecque",
 		Width:       w,
 		Height:      h,
 		Tiles:       tiles,
 		Warps:       nil,
-		NPCs:        nil,
+		NPCs:        npcs,
 		DangerZones: make(map[[2]int]bool),
 		Buildings:   buildings,
 	}
