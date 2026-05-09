@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"strings"
 	"tactifight/Original/entities"
 	"tactifight/Original/systems"
 
@@ -141,10 +142,23 @@ func (g *Game) DrawHUD() {
 	rl.DrawRectangle(0, ScreenHeight-72, ScreenWidth, 72, rl.NewColor(8, 10, 18, 235))
 	rl.DrawLine(0, ScreenHeight-72, ScreenWidth, ScreenHeight-72, rl.NewColor(214, 208, 0, 180))
 	if g.Interaction != "" {
-		rl.DrawText(g.Interaction, 18, int32(ScreenHeight-62), 20, rl.NewColor(120, 200, 255, 255))
+		if strings.Contains(g.Interaction, "Marchand") || strings.Contains(g.Interaction, "Forgeron") {
+			drawHUDTextRight(g.Interaction, 20, int32(ScreenHeight-62), rl.NewColor(120, 200, 255, 255))
+		} else {
+			rl.DrawText(g.Interaction, 18, int32(ScreenHeight-62), 20, rl.NewColor(120, 200, 255, 255))
+		}
 	}
 	rl.DrawText("WASD:déplacer  E:interagir  I:inventaire  ,:carte  Échap:pause", 18, int32(ScreenHeight-36), 18, rl.Gray)
-	rl.DrawText(g.BottomMessage, 18, int32(ScreenHeight-36), 18, rl.RayWhite)
+	if g.Mode == ModeShop || g.Mode == ModeForge || strings.Contains(g.BottomMessage, "Aristée") {
+		drawHUDTextRight(g.BottomMessage, 18, int32(ScreenHeight-36), rl.RayWhite)
+	} else {
+		rl.DrawText(g.BottomMessage, 18, int32(ScreenHeight-36), 18, rl.RayWhite)
+	}
+}
+
+func drawHUDTextRight(text string, fontSize int, y int32, color rl.Color) {
+	width := int32(rl.MeasureText(text, int32(fontSize)))
+	rl.DrawText(text, ScreenWidth-width-18, y, int32(fontSize), color)
 }
 
 func drawGreekKeyLine(x, y, width, size int, color rl.Color) {
@@ -367,14 +381,34 @@ func (g *Game) DrawInventoryOverlay() {
 
 func (g *Game) DrawShopOverlay() {
 	drawOverlayPanel(160, 100, 960, 520, "Boutique")
+	stock := systems.GetMerchantStock(g.CurrentMerchantName)
 	y := 150
-	for i, entry := range systems.MerchantStock {
+	for i, entry := range stock {
 		item, ok := entities.ItemsDB[entry.ItemKey]
 		name := entry.ItemKey
 		if ok {
 			name = item.Name
 		}
 		rl.DrawText(fmt.Sprintf("%d) %s - %d or", i+1, name, entry.Price), 200, int32(y+30*i), 20, rl.RayWhite)
+	}
+}
+
+func (g *Game) DrawSellOverlay() {
+	drawOverlayPanel(160, 100, 960, 520, "Vendre")
+	y := 150
+	for i, itemKey := range g.Player.Inventory {
+		item, ok := entities.ItemsDB[itemKey]
+		name := itemKey
+		price := 0
+		if ok {
+			name = item.Name
+			price = systems.GetSellPrice(itemKey)
+		}
+		marker := "  "
+		if i == g.MenuIndex {
+			marker = "> "
+		}
+		rl.DrawText(fmt.Sprintf("%s%d) %s - %d or", marker, i+1, name, price), 200, int32(y+30*i), 20, rl.RayWhite)
 	}
 }
 

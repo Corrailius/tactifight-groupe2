@@ -85,23 +85,25 @@ const (
 	ModeForge
 	ModeBattle
 	ModePause
+	ModeSell
 )
 
 type Game struct {
-	Mode          GameMode
-	Maps          map[string]*GameMap
-	CurrentMap    *GameMap
-	Player        entities.Character
-	Combat        *systems.CombatState
-	Camera        rl.Camera2D
-	Interaction   string
-	BottomMessage string
-	Rng           *rand.Rand
-	MenuIndex     int
-	ClassIndex    int
-	ShopIndex     int
-	ForgeIndex    int
-	ShowMap       bool
+	Mode                GameMode
+	Maps                map[string]*GameMap
+	CurrentMap          *GameMap
+	Player              entities.Character
+	Combat              *systems.CombatState
+	Camera              rl.Camera2D
+	Interaction         string
+	BottomMessage       string
+	Rng                 *rand.Rand
+	MenuIndex           int
+	ClassIndex          int
+	ShopIndex           int
+	ForgeIndex          int
+	ShowMap             bool
+	CurrentMerchantName string
 
 	TerrainTex     rl.Texture2D
 	BuildingTex    rl.Texture2D
@@ -212,6 +214,8 @@ func (g *Game) Update(dt float32) {
 		g.updateInventory()
 	case ModeShop:
 		g.updateShop()
+	case ModeSell:
+		g.updateSell()
 	case ModeForge:
 		g.updateForge()
 	case ModeBattle:
@@ -235,6 +239,9 @@ func (g *Game) Draw() {
 	case ModeShop:
 		g.DrawWorld()
 		g.DrawShopOverlay()
+	case ModeSell:
+		g.DrawWorld()
+		g.DrawSellOverlay()
 	case ModeForge:
 		g.DrawWorld()
 		g.DrawForgeOverlay()
@@ -383,7 +390,27 @@ func (g *Game) updateInventory() {
 	}
 }
 
+func (g *Game) updateSell() {
+	if rl.IsKeyPressed(rl.KeyQ) || rl.IsKeyPressed(rl.KeyEscape) {
+		g.Mode = ModeWorld
+		return
+	}
+	if rl.IsKeyPressed(rl.KeyUp) && g.MenuIndex > 0 {
+		g.MenuIndex--
+	}
+	if rl.IsKeyPressed(rl.KeyDown) && g.MenuIndex < len(g.Player.Inventory)-1 {
+		g.MenuIndex++
+	}
+	if rl.IsKeyPressed(rl.KeyEnter) && len(g.Player.Inventory) > 0 {
+		g.BottomMessage = systems.SellItem(&g.Player, g.MenuIndex)
+		if g.MenuIndex >= len(g.Player.Inventory) && g.MenuIndex > 0 {
+			g.MenuIndex--
+		}
+	}
+}
+
 func (g *Game) updateShop() {
+	stock := systems.GetMerchantStock(g.CurrentMerchantName)
 	if rl.IsKeyPressed(rl.KeyQ) || rl.IsKeyPressed(rl.KeyEscape) {
 		g.Mode = ModeWorld
 		return
@@ -391,11 +418,11 @@ func (g *Game) updateShop() {
 	if rl.IsKeyPressed(rl.KeyUp) && g.ShopIndex > 0 {
 		g.ShopIndex--
 	}
-	if rl.IsKeyPressed(rl.KeyDown) && g.ShopIndex < len(systems.MerchantStock)-1 {
+	if rl.IsKeyPressed(rl.KeyDown) && g.ShopIndex < len(stock)-1 {
 		g.ShopIndex++
 	}
 	if rl.IsKeyPressed(rl.KeyEnter) {
-		g.BottomMessage = systems.BuyItem(&g.Player, g.ShopIndex)
+		g.BottomMessage = systems.BuyItem(&g.Player, g.ShopIndex, stock)
 	}
 }
 
@@ -617,9 +644,16 @@ func (g *Game) tryInteractNPC() bool {
 		}
 		switch npc.Role {
 		case "Marchand":
-			g.ShopIndex = 0
-			g.Mode = ModeShop
-			g.BottomMessage = npc.Name + " : Que voulez-vous acheter ?"
+			if npc.Name == "Thésée" {
+				g.MenuIndex = 0
+				g.Mode = ModeSell
+				g.BottomMessage = npc.Name + " : Que voulez-vous vendre ?"
+			} else {
+				g.CurrentMerchantName = npc.Name
+				g.ShopIndex = 0
+				g.Mode = ModeShop
+				g.BottomMessage = npc.Name + " : Que voulez-vous acheter ?"
+			}
 		case "Forgeron":
 			g.ForgeIndex = 0
 			g.Mode = ModeForge
