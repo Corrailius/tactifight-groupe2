@@ -7,7 +7,7 @@ import (
 
 // Vue réduite de la cité : # route (80-routes), . parcelle, O pierre/agora, ~ hors ville.
 func TestCityGridMatchesSchemaStructure(t *testing.T) {
-	m := buildGreekCityMap()
+	m := BuildGreekCityMap()
 	step := 4
 	var b strings.Builder
 	for y := greekCityY1; y <= greekCityY2; y += step {
@@ -57,7 +57,7 @@ func tileWalkableForCityNav(tt TileType, x, y int) bool {
 
 // Vérifie que tout le réseau route + parcelles cité + place pierre forme une seule composante connexe.
 func TestCityRoadsAndPlazaReachable(t *testing.T) {
-	m := buildGreekCityMap()
+	m := BuildGreekCityMap()
 
 	countRoute := 0
 	var seedX, seedY int = -1, -1
@@ -124,7 +124,7 @@ func TestCityRoadsAndPlazaReachable(t *testing.T) {
 }
 
 func TestCityHasExpectedBuildings(t *testing.T) {
-	m := buildGreekCityMap()
+	m := BuildGreekCityMap()
 	want := map[int]bool{42: false, 43: false, 2: false, 3: false, 4: false}
 	houseCount := 0
 	for _, b := range m.Buildings {

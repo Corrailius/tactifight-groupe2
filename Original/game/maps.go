@@ -31,7 +31,7 @@ func placeBuilding(assetID, tx, ty int, collides bool) Building {
 // Cité selon schéma : routes TileRoute80, place pierre Agora (43) + Grande place (42),
 // boutiques 2–4 sans blocage collision (sprites plus larges qu'une tuile),
 // désert / forêt / mer / port inchangés.
-func buildGreekCityMap() *GameMap {
+func BuildGreekCityMap() *GameMap {
 	w, h := 240, 180
 
 	tiles := makeTiles(w, h, TileGrass)
