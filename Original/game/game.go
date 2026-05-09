@@ -111,7 +111,7 @@ type Game struct {
 
 func New() *Game {
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
-	greek := buildGreekCityMap()
+	greek := BuildGreekCityMap()
 
 	g := &Game{
 		Mode: ModeMainMenu,
