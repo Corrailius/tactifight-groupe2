@@ -16,6 +16,10 @@ const (
 	PhaseFled
 )
 
+// ---------------------------------------------------------------------------
+// CombatState — single fight (one enemy), unchanged logic
+// ---------------------------------------------------------------------------
+
 type CombatState struct {
 	Player      *entities.Character
 	Enemy       entities.Monster
@@ -49,6 +53,9 @@ func NewCombat(c *entities.Character, mob entities.Monster, rng *rand.Rand) *Com
 	return cs
 }
 
+// AddLog exposes addLog for use from outside the systems package.
+func (cs *CombatState) AddLog(msg string) { cs.addLog(msg) }
+
 func (cs *CombatState) addLog(msg string) {
 	cs.Log = append(cs.Log, msg)
 	if len(cs.Log) > 8 {
@@ -57,7 +64,7 @@ func (cs *CombatState) addLog(msg string) {
 }
 
 func (cs *CombatState) PlayerAttack() {
-	dmg := max(1, cs.Player.WeaponLevel*4+cs.Rng.Intn(6)-2-cs.Enemy.Defense/2)
+	dmg := maxCombat(1, cs.Player.WeaponLevel*4+cs.Rng.Intn(6)-2-cs.Enemy.Defense/2)
 	cs.Enemy.HP -= dmg
 	if cs.Enemy.HP < 0 {
 		cs.Enemy.HP = 0
@@ -229,9 +236,128 @@ func (cs *CombatState) OnDefeat() {
 	cs.Player.Resurrect()
 }
 
-func max(a, b int) int {
+func maxCombat(a, b int) int {
 	if a > b {
 		return a
 	}
 	return b
+}
+
+// ---------------------------------------------------------------------------
+// WaveState — wraps a sequence of 1-5 single-enemy fights
+// ---------------------------------------------------------------------------
+
+// WavePhase describes what the encounter sequence is doing between waves.
+type WavePhase int
+
+const (
+	WavePhaseInCombat    WavePhase = iota // a fight is active
+	WavePhaseBetweenWave                  // wave cleared, awaiting player input to continue
+	WavePhaseAllDone                      // all waves finished — combat fully over
+	WavePhaseDefeat                       // player died mid-wave
+	WavePhaseFled                         // player fled
+)
+
+// WaveState manages the full encounter (1-5 waves, one enemy per wave).
+type WaveState struct {
+	Player       *entities.Character
+	Rng          *rand.Rand
+	TotalWaves   int       // total number of waves rolled at start (1-5)
+	WaveIndex    int       // 0-based index of current wave
+	Phase        WavePhase // overall encounter phase
+	Current      *CombatState
+	Log          []string // persistent cross-wave log
+	TokensEarned int      // jeton de combat tokens accumulated this encounter
+}
+
+// NewWaveEncounter creates a new wave encounter for the given character.
+func NewWaveEncounter(c *entities.Character, floor int, rng *rand.Rand) *WaveState {
+	total := 1 + rng.Intn(5) // 1 to 5 waves
+	ws := &WaveState{
+		Player:     c,
+		Rng:        rng,
+		TotalWaves: total,
+		WaveIndex:  0,
+		Phase:      WavePhaseInCombat,
+	}
+	ws.startWave(floor)
+	return ws
+}
+
+func (ws *WaveState) startWave(floor int) {
+	mob := entities.RandomMonster(floor, ws.Rng)
+	ws.Current = NewCombat(ws.Player, mob, ws.Rng)
+	ws.Phase = WavePhaseInCombat
+	ws.pushLog(fmt.Sprintf("── Vague %d/%d : %s ──", ws.WaveIndex+1, ws.TotalWaves, mob.Name))
+}
+
+func (ws *WaveState) pushLog(msg string) {
+	ws.Log = append(ws.Log, msg)
+	if len(ws.Log) > 6 {
+		ws.Log = ws.Log[len(ws.Log)-6:]
+	}
+}
+
+// Tick must be called every frame; it propagates the inner combat phase
+// into the outer wave phase when a fight ends.
+func (ws *WaveState) Tick(floor int) {
+	if ws.Phase != WavePhaseInCombat || ws.Current == nil {
+		return
+	}
+	switch ws.Current.Phase {
+	case PhaseVictory:
+		// Give a token after every wave victory
+		ws.TokensEarned++
+		ws.pushLog(fmt.Sprintf("🪙 Jeton de combat obtenu ! (total : %d)", ws.TokensEarned))
+
+		ws.WaveIndex++
+		if ws.WaveIndex >= ws.TotalWaves {
+			ws.awardTokens()
+			ws.Phase = WavePhaseAllDone
+			ws.pushLog(fmt.Sprintf("✅ Combat terminé ! (%d vague(s) survivées)", ws.TotalWaves))
+		} else {
+			ws.Phase = WavePhaseBetweenWave
+			ws.pushLog(fmt.Sprintf("Appuyez sur [Entrée] pour la vague %d/%d…", ws.WaveIndex+1, ws.TotalWaves))
+		}
+
+	case PhaseDefeat:
+		ws.awardTokens()
+		ws.Phase = WavePhaseDefeat
+		ws.Current.OnDefeat()
+
+	case PhaseFled:
+		ws.awardTokens()
+		ws.Phase = WavePhaseFled
+	}
+}
+
+// ContinueToNextWave starts the next wave after the player presses Enter.
+func (ws *WaveState) ContinueToNextWave(floor int) {
+	if ws.Phase != WavePhaseBetweenWave {
+		return
+	}
+	ws.startWave(floor)
+}
+
+// awardTokens adds the earned tokens into the player's inventory (once).
+func (ws *WaveState) awardTokens() {
+	for i := 0; i < ws.TokensEarned; i++ {
+		if !ws.Player.AddToInventory("jeton de combat") {
+			ws.pushLog("⚠️ Inventaire plein — jeton perdu !")
+		}
+	}
+	ws.TokensEarned = 0
+}
+
+// CombatLog returns the merged log for display.
+func (ws *WaveState) CombatLog() []string {
+	var lines []string
+	if ws.Current != nil {
+		lines = append(lines, ws.Current.Log...)
+	}
+	lines = append(lines, ws.Log...)
+	if len(lines) > 10 {
+		lines = lines[len(lines)-10:]
+	}
+	return lines
 }

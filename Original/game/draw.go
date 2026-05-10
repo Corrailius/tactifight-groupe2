@@ -89,7 +89,6 @@ func terrainTextureID(tile TileType) int {
 	}
 }
 
-// --- le reste de ton ancien draw.go inchangé ---
 
 func (g *Game) drawWarps() {
 	for _, w := range g.CurrentMap.Warps {
@@ -407,35 +406,8 @@ func (g *Game) DrawInventoryOverlay() {
 	weaponRect, armorRect, potionRect, gridRects := inventoryOverlayRects()
 	mouseX, mouseY := rl.GetMouseX(), rl.GetMouseY()
 
-	weaponHeader := "Arme"
-	weaponTitle := "Aucune"
-	weaponSubtitle := "Vide"
-	weaponIcon := rl.Texture2D{}
-	weaponValue := ""
-	if g.Player.Equipment.Weapon != "" {
-		if item, ok := entities.ItemsDB[g.Player.Equipment.Weapon]; ok {
-			weaponTitle = item.Name
-		}
-		weaponIcon = g.ItemIcons[g.Player.Equipment.Weapon]
-		weaponValue = fmt.Sprintf("+%d ATK", g.Player.WeaponLevel)
-		weaponSubtitle = "Clic pour déséquiper"
-	}
-	drawEquipmentSlot(weaponRect, weaponHeader, weaponTitle, weaponSubtitle, weaponValue, weaponIcon, mouseX, mouseY)
-
-	armorHeader := "Armure"
-	armorTitle := "Aucune"
-	armorSubtitle := "Vide"
-	armorIcon := rl.Texture2D{}
-	armorValue := ""
-	if g.Player.Equipment.Armor != "" {
-		if item, ok := entities.ItemsDB[g.Player.Equipment.Armor]; ok {
-			armorTitle = item.Name
-		}
-		armorIcon = g.ItemIcons[g.Player.Equipment.Armor]
-		armorValue = fmt.Sprintf("+%d DEF", g.Player.ArmorLevel)
-		armorSubtitle = "Clic pour déséquiper"
-	}
-	drawEquipmentSlot(armorRect, armorHeader, armorTitle, armorSubtitle, armorValue, armorIcon, mouseX, mouseY)
+	drawInventorySlot(weaponRect, "Arme", fmt.Sprintf("Niv. %d", g.Player.WeaponLevel), mouseX, mouseY)
+	drawInventorySlot(armorRect, "Armure", fmt.Sprintf("Niv. %d", g.Player.ArmorLevel), mouseX, mouseY)
 
 	potionCount := countInventoryType(g.Player.Inventory, "heal") + countInventoryType(g.Player.Inventory, "mana") + countInventoryType(g.Player.Inventory, "poison")
 	drawInventorySlot(potionRect, "Potions", fmt.Sprintf("%d disponibles", potionCount), mouseX, mouseY)
@@ -452,24 +424,17 @@ func (g *Game) DrawInventoryOverlay() {
 				itemName = item.Name
 				itemIcon = g.ItemIcons[itemKey]
 			} else {
-				itemName = strings.Title(itemKey)
+				itemName = entities.FormatTitle(itemKey)
 			}
 		}
 		renderInventoryGridSlot(slot, itemName, "", itemKey, itemIcon, mouseX, mouseY, i < len(g.Player.Inventory), false)
 	}
 
-	// Afficher le tooltip si le curseur est sur un objet équipé
-	if g.Player.Equipment.Weapon != "" && mouseOverRect(weaponRect, mouseX, mouseY) {
-		g.DrawItemTooltip(g.Player.Equipment.Weapon, mouseX, mouseY)
-	} else if g.Player.Equipment.Armor != "" && mouseOverRect(armorRect, mouseX, mouseY) {
-		g.DrawItemTooltip(g.Player.Equipment.Armor, mouseX, mouseY)
-	} else {
-		// Afficher le tooltip si le curseur est sur un objet dans l'inventaire
-		for i, slot := range gridRects {
-			if i < len(g.Player.Inventory) && mouseOverRect(slot, mouseX, mouseY) {
-				g.DrawItemTooltip(g.Player.Inventory[i], mouseX, mouseY)
-				break
-			}
+	// Afficher le tooltip si le curseur est sur un objet
+	for i, slot := range gridRects {
+		if i < len(g.Player.Inventory) && mouseOverRect(slot, mouseX, mouseY) {
+			g.DrawItemTooltip(g.Player.Inventory[i], mouseX, mouseY)
+			break
 		}
 	}
 
@@ -512,37 +477,7 @@ func drawInventorySlot(rect rl.Rectangle, title, value string, mouseX, mouseY in
 	rl.DrawText(value, int32(rect.X+14), int32(rect.Y+44), 18, rl.LightGray)
 }
 
-func drawEquipmentSlot(rect rl.Rectangle, header, title, subtitle, value string, iconTex rl.Texture2D, mouseX, mouseY int32) {
-	bg := rl.NewColor(20, 24, 32, 220)
-	border := rl.NewColor(220, 200, 80, 255)
-	if mouseOverRect(rect, mouseX, mouseY) {
-		border = rl.NewColor(120, 200, 255, 255)
-	}
-	rl.DrawRectangleRec(rect, bg)
-	rl.DrawRectangleLinesEx(rect, 2, border)
-	rl.DrawText(header, int32(rect.X+14), int32(rect.Y+14), 20, rl.NewColor(230, 220, 180, 255))
-
-	if iconTex.ID != 0 {
-		size := float32(68)
-		src := rl.NewRectangle(0, 0, float32(iconTex.Width), float32(iconTex.Height))
-		dst := rl.NewRectangle(rect.X+rect.Width/2-size/2, rect.Y+rect.Height/2-size/2-8, size, size)
-		rl.DrawTexturePro(iconTex, src, dst, rl.NewVector2(0, 0), 0, rl.White)
-		rl.DrawText(title, int32(rect.X+10), int32(rect.Y+rect.Height-48), 16, rl.LightGray)
-		rl.DrawText(subtitle, int32(rect.X+10), int32(rect.Y+rect.Height-30), 14, rl.NewColor(170, 170, 170, 255))
-		rl.DrawText(value, int32(rect.X+10), int32(rect.Y+rect.Height-14), 16, rl.NewColor(214, 208, 0, 255))
-		return
-	}
-
-	rl.DrawText(title, int32(rect.X+14), int32(rect.Y+44), 18, rl.LightGray)
-	if subtitle != "" {
-		rl.DrawText(subtitle, int32(rect.X+14), int32(rect.Y+70), 16, rl.NewColor(170, 170, 170, 255))
-	}
-	if value != "" {
-		rl.DrawText(value, int32(rect.X+14), int32(rect.Y+90), 16, rl.NewColor(214, 208, 0, 255))
-	}
-}
-
-func renderInventoryGridSlot(rect rl.Rectangle, title, subtitle, itemKey string, iconTex rl.Texture2D, mouseX, mouseY int32, filled, selected bool) {
+func renderInventoryGridSlot(rect rl.Rectangle, title, subtitle, _ string, iconTex rl.Texture2D, mouseX, mouseY int32, filled, selected bool) {
 	bg := rl.NewColor(18, 22, 28, 200)
 	border := rl.NewColor(80, 80, 100, 255)
 	textColor := rl.NewColor(170, 170, 170, 255)
@@ -637,6 +572,22 @@ func (g *Game) DrawShopOverlay() {
 	rl.DrawText("A : quitter le marchand", 200, int32(gridRects[len(gridRects)-1].Y+gridRects[len(gridRects)-1].Height+40), 18, rl.LightGray)
 }
 
+
+func (g *Game) drawTokenHint() {
+	tokenCount := 0
+	for _, it := range g.Player.Inventory {
+		if it == "jeton de combat" {
+			tokenCount++
+		}
+	}
+	msg := fmt.Sprintf("T - Échanger jetons de combat → or (%d jeton(s), %d or/u)", tokenCount, systems.TokenValue)
+	c := rl.NewColor(255, 220, 60, 200)
+	if tokenCount == 0 {
+		c = rl.Gray
+	}
+	rl.DrawText(msg, 200, int32(ScreenHeight-46), 16, c)
+}
+
 func (g *Game) DrawSellOverlay() {
 	drawOverlayPanel(160, 100, 960, 520, "Vendre")
 	_, _, _, gridRects := inventoryOverlayRects()
@@ -693,12 +644,82 @@ func (g *Game) DrawBattle() {
 		rl.DrawText("Aucun combat en cours.", 320, 340, 28, rl.Red)
 		return
 	}
-	drawOverlayPanel(100, 80, 1080, 560, "Combat")
-	rl.DrawText(fmt.Sprintf("Joueur : %d/%d PV  Mana : %d/%d", g.Player.HP, g.Player.MaxHP, g.Player.Mana, g.Player.MaxMana), 140, 130, 20, rl.RayWhite)
-	rl.DrawText(fmt.Sprintf("Ennemi : %s - %d/%d PV", g.Combat.Enemy.Name, g.Combat.Enemy.HP, g.Combat.Enemy.MaxHP), 140, 160, 20, rl.RayWhite)
-	for i, msg := range g.Combat.Log {
-		rl.DrawText(msg, 140, int32(220+28*i), 20, rl.LightGray)
+
+	w := g.Combat
+	title := fmt.Sprintf("Combat — Vague %d/%d", w.WaveIndex+1, w.TotalWaves)
+	if w.Phase == systems.WavePhaseAllDone {
+		title = fmt.Sprintf("Combat terminé (%d vague(s))", w.TotalWaves)
+	} else if w.Phase == systems.WavePhaseBetweenWave {
+		title = fmt.Sprintf("Vague %d/%d terminée — prochaine vague ?", w.WaveIndex, w.TotalWaves)
 	}
+	drawOverlayPanel(100, 60, 1080, 600, title)
+
+	// Player stats
+	rl.DrawText(fmt.Sprintf("Joueur : %d/%d PV  Mana : %d/%d", g.Player.HP, g.Player.MaxHP, g.Player.Mana, g.Player.MaxMana), 140, 110, 20, rl.RayWhite)
+
+	// Enemy stats (only when in combat)
+	if w.Phase == systems.WavePhaseInCombat && w.Current != nil {
+		cs := w.Current
+		enemyColor := rl.RayWhite
+		if cs.Enemy.HP <= cs.Enemy.MaxHP/4 {
+			enemyColor = rl.NewColor(255, 80, 80, 255)
+		}
+		rl.DrawText(fmt.Sprintf("Ennemi : %s — %d/%d PV", cs.Enemy.Name, cs.Enemy.HP, cs.Enemy.MaxHP), 140, 138, 20, enemyColor)
+		// Enemy HP bar
+		barW := int32(400)
+		rl.DrawRectangle(140, 164, barW, 12, rl.NewColor(80, 30, 30, 255))
+		filled := int32(float32(barW) * float32(cs.Enemy.HP) / float32(cs.Enemy.MaxHP))
+		if filled < 0 {
+			filled = 0
+		}
+		rl.DrawRectangle(140, 164, filled, 12, rl.NewColor(220, 70, 70, 255))
+	}
+
+	// Token counter
+	rl.DrawText(fmt.Sprintf("🪙 Jetons : %d", w.TokensEarned), 860, 110, 20, rl.NewColor(255, 220, 60, 255))
+
+	// Combined log
+	for i, msg := range w.CombatLog() {
+		rl.DrawText(msg, 140, int32(190+26*i), 18, rl.LightGray)
+	}
+
+	// Sub-menu lists (spells / items) shown on right side
+	if w.Phase == systems.WavePhaseInCombat && w.Current != nil {
+		cs := w.Current
+		if cs.SubMenu == "spells" {
+			rl.DrawText("Sorts :", 700, 190, 18, rl.Yellow)
+			for j, sk := range g.Player.Skills {
+				c := rl.LightGray
+				if j == g.MenuIndex { c = rl.Yellow }
+				rl.DrawText(fmt.Sprintf("%d. %s", j+1, sk), 700, int32(216+26*j), 18, c)
+			}
+		} else if cs.SubMenu == "items" {
+			rl.DrawText("Objets :", 700, 190, 18, rl.Yellow)
+			for j, it := range g.Player.Inventory {
+				c := rl.LightGray
+				if j == g.MenuIndex { c = rl.Yellow }
+				rl.DrawText(fmt.Sprintf("%d. %s", j+1, it), 700, int32(216+26*j), 18, c)
+			}
+		}
+	}
+
+	// Controls hint
+	var hint string
+	switch w.Phase {
+	case systems.WavePhaseInCombat:
+		if w.Current != nil && w.Current.SubMenu != "" {
+			hint = "↑↓ : choisir  Entrée : confirmer  A : annuler"
+		} else {
+			hint = "Z : Attaquer   E : Sort   R : Objet   F : Fuir"
+		}
+	case systems.WavePhaseBetweenWave:
+		hint = "Entrée/Espace : prochaine vague"
+	case systems.WavePhaseAllDone:
+		hint = "Entrée/Espace : quitter le combat"
+	default:
+		hint = "Retour au monde..."
+	}
+	rl.DrawText(hint, 140, 614, 20, rl.NewColor(120, 200, 255, 255))
 }
 
 func (g *Game) DrawItemTooltip(itemKey string, mouseX, mouseY int32) {
@@ -707,11 +728,13 @@ func (g *Game) DrawItemTooltip(itemKey string, mouseX, mouseY int32) {
 		return
 	}
 
-	tooltipWidth := int32(220)
-	tooltipHeight := int32(140)
+	// Calculer la position de la fenêtre (à droite du curseur, mais pas hors écran)
+	tooltipWidth := int32(200)
+	tooltipHeight := int32(120)
 	tooltipX := mouseX + 20
 	tooltipY := mouseY - 60
 
+	// Ajuster si la fenêtre sort de l'écran
 	if tooltipX+tooltipWidth > ScreenWidth {
 		tooltipX = mouseX - tooltipWidth - 20
 	}
@@ -722,54 +745,42 @@ func (g *Game) DrawItemTooltip(itemKey string, mouseX, mouseY int32) {
 		tooltipY = ScreenHeight - tooltipHeight - 10
 	}
 
+	// Dessiner le fond de la fenêtre
 	bgColor := rl.NewColor(40, 40, 50, 240)
 	borderColor := rl.NewColor(220, 200, 80, 255)
 	rl.DrawRectangleRounded(rl.NewRectangle(float32(tooltipX), float32(tooltipY), float32(tooltipWidth), float32(tooltipHeight)), 0.1, 4, bgColor)
 	rl.DrawRectangleRoundedLines(rl.NewRectangle(float32(tooltipX), float32(tooltipY), float32(tooltipWidth), float32(tooltipHeight)), 0.1, 4, borderColor)
 
+	// Afficher le nom de l'objet
 	rl.DrawText(item.Name, tooltipX+10, tooltipY+10, 18, rl.NewColor(230, 220, 180, 255))
-	rl.DrawText("Type: "+item.Type, tooltipX+10, tooltipY+34, 14, rl.LightGray)
 
-	stats := []string{}
+	// Afficher le type
+	rl.DrawText("Type: "+item.Type, tooltipX+10, tooltipY+35, 14, rl.LightGray)
+
+	// Afficher les stats selon le type
+	var statsText string
 	switch item.Type {
 	case "weapon":
-		if w, ok := entities.WeaponDB[itemKey]; ok {
-			stats = append(stats, fmt.Sprintf("Dégâts: %d", w.Attack))
-			stats = append(stats, fmt.Sprintf("Effet: %s", strings.Title(w.Effect)))
-			stats = append(stats, fmt.Sprintf("Niveau: %d", w.Tier))
-		} else {
-			stats = append(stats, fmt.Sprintf("Dégâts: %d", item.Effect))
-		}
+		statsText = fmt.Sprintf("Dégâts: %d\nVitesse: Moyenne\nCritique: 5%%", item.Effect)
 	case "armor":
-		if a, ok := entities.ArmorDB[itemKey]; ok {
-			stats = append(stats, fmt.Sprintf("Défense: %d", a.BonusDefense))
-			stats = append(stats, fmt.Sprintf("PV bonus: +%d", a.BonusHP))
-			stats = append(stats, fmt.Sprintf("Niveau: %d", a.Tier))
-		} else {
-			stats = append(stats, fmt.Sprintf("Défense: %d", item.Effect))
-		}
+		statsText = fmt.Sprintf("Défense: %d\nRésistance: %d\nBonus: +10 PV", item.Effect, item.Effect/2)
 	case "heal":
-		stats = append(stats, fmt.Sprintf("Soin: %d PV", item.Effect))
-		stats = append(stats, "Type: Consommable")
+		statsText = fmt.Sprintf("Soin: %d PV\nDurée: Instantané\nType: Consommable", item.Effect)
 	case "mana":
-		stats = append(stats, fmt.Sprintf("Mana: %d", item.Effect))
-		stats = append(stats, "Type: Consommable")
-	case "gear":
-		if a, ok := entities.ArmorDB[itemKey]; ok {
-			stats = append(stats, fmt.Sprintf("Défense: %d", a.BonusDefense))
-			stats = append(stats, fmt.Sprintf("PV bonus: +%d", a.BonusHP))
-			stats = append(stats, fmt.Sprintf("Niveau: %d", a.Tier))
-		}
+		statsText = fmt.Sprintf("Mana: %d\nDurée: Instantané\nType: Consommable", item.Effect)
 	default:
-		stats = append(stats, fmt.Sprintf("Effet: %d", item.Effect))
+		statsText = fmt.Sprintf("Effet: %d", item.Effect)
 	}
 
-	for i, line := range stats {
-		rl.DrawText(line, tooltipX+10, tooltipY+55+int32(i*16), 13, rl.NewColor(200, 200, 200, 255))
+	// Afficher les stats (ligne par ligne)
+	lines := strings.Split(statsText, "\n")
+	for i, line := range lines {
+		rl.DrawText(line, tooltipX+10, tooltipY+55+int32(i*15), 12, rl.NewColor(200, 200, 200, 255))
 	}
 }
 
 func (g *Game) DrawPauseOverlay() {
 	drawOverlayPanel(360, 220, 560, 280, "Pause")
-	rl.DrawText("Appuyez sur Échap pour reprendre.", 420, 310, 22, rl.RayWhite)
+	rl.DrawText("P : reprendre", 420, 295, 22, rl.RayWhite)
+	rl.DrawText("Échap : quitter le jeu", 420, 330, 22, rl.NewColor(255, 100, 100, 255))
 }

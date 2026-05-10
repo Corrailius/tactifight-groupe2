@@ -1,7 +1,6 @@
 package game
 
 import (
-	"fmt"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -94,7 +93,7 @@ type Game struct {
 	Maps                map[string]*GameMap
 	CurrentMap          *GameMap
 	Player              entities.Character
-	Combat              *systems.CombatState
+	Combat              *systems.WaveState
 	Camera              rl.Camera2D
 	Interaction         string
 	BottomMessage       string
@@ -214,7 +213,7 @@ func (g *Game) loadItemIcons() {
 		"glaive du guerrier": "equipements/armes/89-glaive_du_guerrier.png",
 		"épée de feu":        "equipements/armes/90-epee_de_feu.png",
 		"épée de foudre":     "equipements/armes/91-epee_de_foudre.png",
-		"dague empoisonnée":  "equipements/armes/92-dague_empoisonee.png",
+		"dague empoisonée":  "equipements/armes/92-dague_empoisonee.png",
 	}
 
 	for key, item := range entities.ItemsDB {
@@ -245,7 +244,6 @@ func (g *Game) loadItemIcons() {
 		g.ItemIcons[key] = tex
 
 		// Debug: Afficher les informations sur les textures chargées
-		fmt.Printf("DEBUG: Texture chargée pour %s: %dx%d (ID: %d)\n", key, tex.Width, tex.Height, tex.ID)
 	}
 }
 
@@ -309,6 +307,9 @@ func (g *Game) Draw() {
 }
 
 func (g *Game) updateMainMenu() {
+	if g.MenuIndex < 0 || g.MenuIndex > 2 {
+		g.MenuIndex = 0
+	}
 	if rl.IsKeyPressed(rl.KeyUp) {
 		g.MenuIndex--
 		if g.MenuIndex < 0 {
@@ -331,6 +332,7 @@ func (g *Game) updateMainMenu() {
 			g.Mode = ModeClassSelect
 		case 2:
 			rl.CloseWindow()
+			os.Exit(0)
 		}
 	}
 }
@@ -356,6 +358,7 @@ func (g *Game) updateClassSelect() {
 	}
 	if rl.IsKeyPressed(rl.KeyEscape) {
 		g.Mode = ModeMainMenu
+		g.MenuIndex = 0
 	}
 }
 
@@ -371,8 +374,7 @@ func (g *Game) updateWorld(dt float32) {
 	}
 
 	if rl.IsKeyPressed(rl.KeyEscape) {
-		g.Mode = ModeMainMenu
-		g.BottomMessage = ""
+		g.Mode = ModePause
 		return
 	}
 	if rl.IsKeyPressed(rl.KeyI) {
@@ -404,14 +406,7 @@ func (g *Game) updateWorld(dt float32) {
 		}
 		g.Player.FacingX = mx
 		g.Player.FacingY = my
-		oldTX := int(g.Player.X) / TileSize
-		oldTY := int(g.Player.Y) / TileSize
 		g.movePlayer(mx*PlayerSpeed*dt, my*PlayerSpeed*dt)
-		newTX := int(g.Player.X) / TileSize
-		newTY := int(g.Player.Y) / TileSize
-		if oldTX != newTX || oldTY != newTY {
-			// plus tard : danger/cristaux si tu veux
-		}
 	}
 
 	if rl.IsKeyPressed(rl.KeyE) {
@@ -420,6 +415,11 @@ func (g *Game) updateWorld(dt float32) {
 				g.BottomMessage = "Rien à faire ici."
 			}
 		}
+	}
+
+	// B — déclencher un combat en vagues
+	if rl.IsKeyPressed(rl.KeyB) {
+		g.StartWaveEncounter()
 	}
 
 	g.updateContextHint()
@@ -434,15 +434,7 @@ func (g *Game) updateInventory() {
 
 	if rl.IsMouseButtonPressed(rl.MouseLeftButton) {
 		mouseX, mouseY := rl.GetMouseX(), rl.GetMouseY()
-		weaponRect, armorRect, _, gridRects := inventoryOverlayRects()
-		if mouseOverRect(weaponRect, mouseX, mouseY) && g.Player.Equipment.Weapon != "" {
-			g.BottomMessage = g.Player.UnequipWeapon()
-			return
-		}
-		if mouseOverRect(armorRect, mouseX, mouseY) && g.Player.Equipment.Armor != "" {
-			g.BottomMessage = g.Player.UnequipArmor()
-			return
-		}
+		_, _, _, gridRects := inventoryOverlayRects()
 		for i, slot := range gridRects {
 			if mouseOverRect(slot, mouseX, mouseY) && i < len(g.Player.Inventory) {
 				g.BottomMessage = systems.UseItemOutOfCombat(&g.Player, i)
@@ -575,6 +567,10 @@ func (g *Game) updateShop() {
 			}
 		}
 	}
+	// T — échanger les jetons de combat contre de l'or
+	if rl.IsKeyPressed(rl.KeyT) {
+		g.BottomMessage = systems.ExchangeTokens(&g.Player)
+	}
 }
 
 func (g *Game) updateForge() {
@@ -608,12 +604,109 @@ func (g *Game) updateBattle() {
 		g.Mode = ModeWorld
 		return
 	}
-	// tu peux remettre ici ton ancien système de combat si tu veux
+
+	// Propagate wave / combat phase
+	g.Combat.Tick(g.Player.Etage)
+
+	switch g.Combat.Phase {
+	case systems.WavePhaseDefeat:
+		g.Mode = ModeWorld
+		g.BottomMessage = "💀 Défaite ! Vous avez été ressuscité."
+		g.Combat = nil
+
+	case systems.WavePhaseFled:
+		g.Mode = ModeWorld
+		g.BottomMessage = "🏃 Vous avez fui le combat."
+		g.Combat = nil
+
+	case systems.WavePhaseAllDone:
+		if rl.IsKeyPressed(rl.KeyEnter) || rl.IsKeyPressed(rl.KeySpace) {
+			g.Mode = ModeWorld
+			g.BottomMessage = "Combat terminé !"
+			g.Combat = nil
+		}
+
+	case systems.WavePhaseBetweenWave:
+		if rl.IsKeyPressed(rl.KeyEnter) || rl.IsKeyPressed(rl.KeySpace) {
+			g.Combat.ContinueToNextWave(g.Player.Etage)
+		}
+
+	case systems.WavePhaseInCombat:
+		cs := g.Combat.Current
+		if cs == nil {
+			return
+		}
+		if cs.Phase == systems.PhaseVictory || cs.Phase == systems.PhaseDefeat || cs.Phase == systems.PhaseFled {
+			return
+		}
+		if cs.Phase != systems.PhasePlayerTurn {
+			return
+		}
+
+		// Sub-menu navigation
+		if cs.SubMenu != "" {
+			var list []string
+			switch cs.SubMenu {
+			case "spells":
+				list = g.Player.Skills
+			case "items":
+				list = g.Player.Inventory
+			}
+			if rl.IsKeyPressed(rl.KeyUp) && g.MenuIndex > 0 {
+				g.MenuIndex--
+			}
+			if rl.IsKeyPressed(rl.KeyDown) && g.MenuIndex < len(list)-1 {
+				g.MenuIndex++
+			}
+			if rl.IsKeyPressed(rl.KeyEnter) {
+				switch cs.SubMenu {
+				case "spells":
+					cs.PlayerCastSpell(g.MenuIndex)
+				case "items":
+					cs.PlayerUseItem(g.MenuIndex)
+				}
+				g.MenuIndex = 0
+			}
+			if rl.IsKeyPressed(rl.KeyEscape) || rl.IsKeyPressed(rl.KeyA) {
+				cs.SubMenu = ""
+				g.MenuIndex = 0
+			}
+			return
+		}
+
+		// Main action menu
+		if rl.IsKeyPressed(rl.KeyZ) {
+			cs.PlayerAttack()
+		}
+		if rl.IsKeyPressed(rl.KeyE) {
+			if len(g.Player.Skills) > 0 {
+				cs.SubMenu = "spells"
+				g.MenuIndex = 0
+			} else {
+				cs.AddLog("Aucun sort connu.")
+			}
+		}
+		if rl.IsKeyPressed(rl.KeyR) {
+			if len(g.Player.Inventory) > 0 {
+				cs.SubMenu = "items"
+				g.MenuIndex = 0
+			} else {
+				cs.AddLog("Inventaire vide.")
+			}
+		}
+		if rl.IsKeyPressed(rl.KeyF) {
+			cs.PlayerFlee()
+		}
+	}
 }
 
 func (g *Game) updatePause() {
-	if rl.IsKeyPressed(rl.KeyEscape) || rl.IsKeyPressed(rl.KeyP) {
+	if rl.IsKeyPressed(rl.KeyP) {
 		g.Mode = ModeWorld
+	}
+	if rl.IsKeyPressed(rl.KeyEscape) {
+		rl.CloseWindow()
+		os.Exit(0)
 	}
 }
 
@@ -845,4 +938,11 @@ func (g *Game) tryWarp() bool {
 func (g *Game) centerCamera() {
 	g.Camera.Target = rl.Vector2{X: g.Player.X, Y: g.Player.Y}
 	g.Camera.Offset = rl.Vector2{X: ScreenWidth / 2, Y: ScreenHeight / 2}
+}
+
+// StartWaveEncounter starts a new wave-based combat encounter.
+func (g *Game) StartWaveEncounter() {
+	g.Combat = systems.NewWaveEncounter(&g.Player, g.Player.Etage, g.Rng)
+	g.Mode = ModeBattle
+	g.MenuIndex = 0
 }

@@ -20,6 +20,7 @@ var ItemsDB = map[string]Item{
 	"armure d'argent":    {"Armure d'Argent", "armor", 5, "equipements/armures/85-silver_armor.png"},
 	"armure dorée":       {"Armure Dorée", "armor", 8, "equipements/armures/86-golden_armor.png"},
 	"coin":               {"Coin", "devise", 1, "devise/84-coin.png"},
+	"jeton de combat":    {"Jeton de Combat", "token", 0, ""},
 }
 
 type Spell struct {

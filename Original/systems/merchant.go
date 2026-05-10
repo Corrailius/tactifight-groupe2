@@ -115,3 +115,24 @@ func SellItem(c *entities.Character, idx int) string {
 	c.RemoveFromInventory(itemKey)
 	return fmt.Sprintf("Vendu : %s (+%d or). Or : %d", item.Name, price, c.Gold)
 }
+
+// TokenValue is how much gold one "jeton de combat" is worth when exchanged.
+const TokenValue = 10
+
+// ExchangeTokens converts all "jeton de combat" in the player's inventory
+// into gold at TokenValue gold per token. Returns a status message.
+func ExchangeTokens(c *entities.Character) string {
+	count := 0
+	for {
+		if !c.RemoveFromInventory("jeton de combat") {
+			break
+		}
+		count++
+	}
+	if count == 0 {
+		return "Vous n'avez aucun jeton de combat."
+	}
+	earned := count * TokenValue
+	c.Gold += earned
+	return fmt.Sprintf("🪙 %d jeton(s) échangé(s) → +%d or (total : %d or)", count, earned, c.Gold)
+}

@@ -18,10 +18,10 @@ func itoa(n int) string { return fmt.Sprintf("%d", n) }
 func makeTiles(w, h int, defaultTile TileType) [][]TileType {
     tiles := make([][]TileType, h)
     for y := 0; y < h; y++ {
-        tiles[y] = make([]TileType, w)
-        for x := 0; x < w; x++ {
-            tiles[y][x] = defaultTile
-        }
+	tiles[y] = make([]TileType, w)
+	for x := 0; x < w; x++ {
+	    tiles[y][x] = defaultTile
+	}
     }
     return tiles
 }
@@ -29,10 +29,10 @@ func makeTiles(w, h int, defaultTile TileType) [][]TileType {
 // Remplit un rectangle de tiles (utile pour désert, forêt, cité, eau…)
 func fillRect(tiles [][]TileType, x1, y1, x2, y2 int, t TileType) {
     for y := y1; y <= y2; y++ {
-        for x := x1; x <= x2; x++ {
-            if y >= 0 && y < len(tiles) && x >= 0 && x < len(tiles[0]) {
-                tiles[y][x] = t
-            }
-        }
+	for x := x1; x <= x2; x++ {
+	    if y >= 0 && y < len(tiles) && x >= 0 && x < len(tiles[0]) {
+		tiles[y][x] = t
+	    }
+	}
     }
 }
