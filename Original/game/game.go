@@ -4,6 +4,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"tactifight/Original/entities"
@@ -105,6 +106,13 @@ type Game struct {
 	SellIndex           int
 	ShowMap             bool
 	CurrentMerchantName string
+
+	// Variables pour le clignotement rouge des objets
+	FlashItemSlot int
+	FlashTimer    float32
+	FlashDuration float32
+	FlashCount    int
+	FlashMaxCount int
 
 	TerrainTex     rl.Texture2D
 	BuildingTex    rl.Texture2D
@@ -213,7 +221,7 @@ func (g *Game) loadItemIcons() {
 		"glaive du guerrier": "equipements/armes/89-glaive_du_guerrier.png",
 		"épée de feu":        "equipements/armes/90-epee_de_feu.png",
 		"épée de foudre":     "equipements/armes/91-epee_de_foudre.png",
-		"dague empoisonée":  "equipements/armes/92-dague_empoisonee.png",
+		"dague empoisonée":   "equipements/armes/92-dague_empoisonee.png",
 	}
 
 	for key, item := range entities.ItemsDB {
@@ -427,6 +435,9 @@ func (g *Game) updateWorld(dt float32) {
 }
 
 func (g *Game) updateInventory() {
+	// Mettre à jour l'animation de clignotement
+	g.updateFlashAnimation(rl.GetFrameTime())
+
 	if rl.IsKeyPressed(rl.KeyI) || rl.IsKeyPressed(rl.KeyQ) || rl.IsKeyPressed(rl.KeyEscape) {
 		g.Mode = ModeWorld
 		return
@@ -434,10 +445,26 @@ func (g *Game) updateInventory() {
 
 	if rl.IsMouseButtonPressed(rl.MouseLeftButton) {
 		mouseX, mouseY := rl.GetMouseX(), rl.GetMouseY()
-		_, _, _, gridRects := inventoryOverlayRects()
+		weaponRect, armorRect, _, gridRects := inventoryOverlayRects()
+		if mouseOverRect(weaponRect, mouseX, mouseY) && g.Player.Equipment.Weapon != "" {
+			g.BottomMessage = g.Player.UnequipWeapon()
+			return
+		}
+		if mouseOverRect(armorRect, mouseX, mouseY) && g.Player.Equipment.Armor != "" {
+			g.BottomMessage = g.Player.UnequipArmor()
+			return
+		}
 		for i, slot := range gridRects {
 			if mouseOverRect(slot, mouseX, mouseY) && i < len(g.Player.Inventory) {
-				g.BottomMessage = systems.UseItemOutOfCombat(&g.Player, i)
+				message := systems.UseItemOutOfCombat(&g.Player, i)
+				g.BottomMessage = message
+
+				// Vérifier si le message indique une consommation refusée
+				if strings.Contains(message, "ne peut pas être consommée") ||
+					strings.Contains(message, "PV au maximum") ||
+					strings.Contains(message, "Mana au maximum") {
+					g.flashItemBorderRed(i)
+				}
 				return
 			}
 		}
@@ -938,6 +965,37 @@ func (g *Game) tryWarp() bool {
 func (g *Game) centerCamera() {
 	g.Camera.Target = rl.Vector2{X: g.Player.X, Y: g.Player.Y}
 	g.Camera.Offset = rl.Vector2{X: ScreenWidth / 2, Y: ScreenHeight / 2}
+}
+
+// flashItemBorderRed fait clignoter la bordure d'un objet en rouge
+func (g *Game) flashItemBorderRed(slot int) {
+	g.FlashItemSlot = slot
+	g.FlashTimer = 0
+	g.FlashDuration = 0.12 // 120ms
+	g.FlashCount = 0
+	g.FlashMaxCount = 6 // 3 clignotements (rouge->normal)
+}
+
+// updateFlashAnimation met à jour l'animation de clignotement
+func (g *Game) updateFlashAnimation(dt float32) {
+	if g.FlashCount >= g.FlashMaxCount {
+		return
+	}
+
+	g.FlashTimer += dt
+	if g.FlashTimer >= g.FlashDuration {
+		g.FlashTimer = 0
+		g.FlashCount++
+	}
+}
+
+// isFlashingRed retourne true si l'objet doit être affiché en rouge
+func (g *Game) isFlashingRed(slot int) bool {
+	if g.FlashCount >= g.FlashMaxCount || g.FlashItemSlot != slot {
+		return false
+	}
+	// Clignote sur les paires (0, 2, 4...)
+	return g.FlashCount%2 == 0
 }
 
 // StartWaveEncounter starts a new wave-based combat encounter.

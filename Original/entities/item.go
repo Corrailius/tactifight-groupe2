@@ -10,7 +10,7 @@ type Item struct {
 var ItemsDB = map[string]Item{
 	"potion de santé":    {"Potion de Santé", "heal", 50, "consommables/82-health_potion.png"},
 	"potion de mana":     {"Potion de Mana", "mana", 30, "consommables/81-potion_mana.png"},
-	"potion puissante":   {"Potion Puissante", "heal", 100, "consommables/83-strong_potion.png"},
+	"potion puissante":   {"Potion Puissante", "weapon", 2, "consommables/83-strong_potion.png"},
 	"épée dorée":         {"Épée Dorée", "weapon", 5, "equipements/armes/87-épée_dorée.png"},
 	"épée corrompue":     {"Épée Corrompue", "weapon", 6, "equipements/armes/88-épée_corrompue.png"},
 	"glaive du guerrier": {"Glaive du Guerrier", "weapon", 7, "equipements/armes/89-glaive_du_guerrier.png"},
@@ -20,6 +20,7 @@ var ItemsDB = map[string]Item{
 	"armure d'argent":    {"Armure d'Argent", "armor", 5, "equipements/armures/85-silver_armor.png"},
 	"armure dorée":       {"Armure Dorée", "armor", 8, "equipements/armures/86-golden_armor.png"},
 	"coin":               {"Coin", "devise", 1, "devise/84-coin.png"},
+	"potion de force":    {"Potion de Force", "strength", 3, "consommables/84-strength_potion.png"},
 	"jeton de combat":    {"Jeton de Combat", "token", 0, ""},
 }
 

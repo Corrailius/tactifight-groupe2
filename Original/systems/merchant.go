@@ -25,6 +25,7 @@ var ConsumablesShopStock = []ShopEntry{
 	{"potion de mana", 30},
 	{"potion de santé", 50},
 	{"potion puissante", 100},
+	{"potion de force", 100},
 }
 
 func GetMerchantStock(merchantName string) []ShopEntry {
@@ -72,6 +73,8 @@ func GetSellPrice(itemKey string) int {
 	case "potion de santé":
 		return 150
 	case "potion puissante":
+		return 150
+	case "potion de force":
 		return 150
 	}
 
