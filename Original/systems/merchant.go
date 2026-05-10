@@ -10,41 +10,33 @@ type ShopEntry struct {
 	Price   int
 }
 
-var MerchantStockAristee = []ShopEntry{
-	{"peau de chameau", 3},
-	{"morceau de cuir", 7},
-	{"poil de chameau", 1},
-	{"circuit imprimé", 4},
-	{"amélioration d'inventaire", 30},
+var EquipmentShopStock = []ShopEntry{
+	{"épée dorée", 1000},
+	{"épée corrompue", 1000},
+	{"glaive du guerrier", 250},
+	{"épée de feu", 1000},
+	{"épée de foudre", 1000},
+	{"dague empoisonée", 1000},
+	{"armure d'argent", 250},
+	{"armure dorée", 1000},
 }
 
-var MerchantStockCalliope = []ShopEntry{
-	{"potion de vie", 3},
-	{"potion de poison", 6},
-	{"potion de mana", 5},
+var ConsumablesShopStock = []ShopEntry{
+	{"potion de mana", 30},
+	{"potion de santé", 50},
+	{"potion puissante", 100},
 }
-
-var MerchantStockThesee = []ShopEntry{
-	{"peau de chameau", 3},
-	{"morceau de cuir", 7},
-	{"poil de chameau", 1},
-	{"circuit imprimé", 4},
-	{"amélioration d'inventaire", 30},
-}
-
-// Pour compatibilité avec le code existant
-var MerchantStock = MerchantStockAristee
 
 func GetMerchantStock(merchantName string) []ShopEntry {
 	switch merchantName {
-	case "Aristée":
-		return MerchantStockAristee
 	case "Calliope":
-		return MerchantStockCalliope
+		return ConsumablesShopStock
+	case "Aristée":
+		return EquipmentShopStock
 	case "Thésée":
-		return MerchantStockThesee
+		return []ShopEntry{} // Thésée est un marchand de vente, pas d'achat
 	default:
-		return MerchantStock
+		return EquipmentShopStock
 	}
 }
 
@@ -73,27 +65,40 @@ func BuyItem(c *entities.Character, idx int, stock []ShopEntry) string {
 }
 
 func GetSellPrice(itemKey string) int {
-	// Cherche le prix d'achat du marchand pour calculer le prix de vente
+	// Prix fixes pour les potions
 	switch itemKey {
-	case "potion de vie":
-		return 2
-	case "potion de poison":
-		return 3
 	case "potion de mana":
-		return 2
-	case "circuit imprimé":
-		return 2
-	case "peau de chameau":
-		return 1
-	case "morceau de cuir":
-		return 3
-	case "poil de chameau":
-		return 1
-	case "amélioration d'inventaire":
-		return 15
-	default:
-		return 1
+		return 150
+	case "potion de santé":
+		return 150
+	case "potion puissante":
+		return 150
 	}
+
+	// Pour les équipements : 80% du prix d'achat
+	buyPrice := getBuyPrice(itemKey)
+	if buyPrice > 0 {
+		return int(float64(buyPrice) * 0.8)
+	}
+
+	// Prix par défaut
+	return 1
+}
+
+// Fonction helper pour obtenir le prix d'achat d'un équipement
+func getBuyPrice(itemKey string) int {
+	// Chercher dans les stocks des marchands
+	for _, entry := range EquipmentShopStock {
+		if entry.ItemKey == itemKey {
+			return entry.Price
+		}
+	}
+	for _, entry := range ConsumablesShopStock {
+		if entry.ItemKey == itemKey {
+			return entry.Price
+		}
+	}
+	return 0
 }
 
 func SellItem(c *entities.Character, idx int) string {

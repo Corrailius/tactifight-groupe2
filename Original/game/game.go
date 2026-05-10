@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -102,6 +103,7 @@ type Game struct {
 	ClassIndex          int
 	ShopIndex           int
 	ForgeIndex          int
+	SellIndex           int
 	ShowMap             bool
 	CurrentMerchantName string
 
@@ -111,6 +113,7 @@ type Game struct {
 	Secondplan     map[int]rl.Texture2D
 	BuildingFx     rl.Shader
 	MenuBackground rl.Texture2D
+	ItemIcons      map[string]rl.Texture2D
 }
 
 func New() *Game {
@@ -131,6 +134,9 @@ func New() *Game {
 	g.TerrainTex = rl.LoadTexture(assetPath("map", "secondplan", "terrain_32px.png"))
 	g.BuildingTex = rl.LoadTexture(assetPath("map", "firstplan", "buildings_32px.png"))
 	g.MenuBackground = rl.LoadTexture(assetPath("ui", "back-uimenu-maison.png"))
+	g.ItemIcons = make(map[string]rl.Texture2D)
+	g.loadItemIcons()
+	g.Player = entities.NewCharacter("Commandant", "Sentinelle")
 	g.Firstplan = make(map[int]rl.Texture2D)
 	g.Secondplan = make(map[int]rl.Texture2D)
 	g.BuildingFx = rl.LoadShaderFromMemory("", buildingMatteFragmentShader)
@@ -192,6 +198,55 @@ func (g *Game) ResetPlayer(name, class string) {
 	g.Player.X = float32(92*TileSize + TileSize/2)
 	g.Player.Y = float32(44*TileSize + TileSize/2)
 	g.Player.World = g.CurrentMap.Name
+}
+
+func (g *Game) loadItemIcons() {
+	// Mapping direct pour contourner les problèmes d'encodage
+	itemToDirectPath := map[string]string{
+		"coin":               "devise/84-coin.png",
+		"potion de mana":     "consommables/81-potion_mana.png",
+		"potion de santé":    "consommables/82-health_potion.png",
+		"potion puissante":   "consommables/83-strong_potion.png",
+		"armure d'argent":    "equipements/armures/85-silver_armor.png",
+		"armure dorée":       "equipements/armures/86-golden_armor.png",
+		"épée dorée":         "equipements/armes/87-epee_doree.png",
+		"épée corrompue":     "equipements/armes/88-epee_corrompue.png",
+		"glaive du guerrier": "equipements/armes/89-glaive_du_guerrier.png",
+		"épée de feu":        "equipements/armes/90-epee_de_feu.png",
+		"épée de foudre":     "equipements/armes/91-epee_de_foudre.png",
+		"dague empoisonnée":  "equipements/armes/92-dague_empoisonee.png",
+	}
+
+	for key, item := range entities.ItemsDB {
+		if item.Icon == "" {
+			continue
+		}
+
+		var img *rl.Image
+
+		// Utiliser le chemin direct si disponible, sinon le chemin original
+		if directPath, exists := itemToDirectPath[key]; exists {
+			fullPath := assetPath(directPath)
+			img = rl.LoadImage(fullPath)
+		} else {
+			// Fallback au chemin original
+			fullPath := assetPath(item.Icon)
+			img = rl.LoadImage(fullPath)
+		}
+
+		if img == nil {
+			continue // Skip this item if no image found
+		}
+
+		rl.ImageColorReplace(img, rl.White, rl.NewColor(0, 0, 0, 0))
+		rl.ImageAlphaClear(img, rl.White, 0.95)
+		tex := rl.LoadTextureFromImage(img)
+		rl.UnloadImage(img)
+		g.ItemIcons[key] = tex
+
+		// Debug: Afficher les informations sur les textures chargées
+		fmt.Printf("DEBUG: Texture chargée pour %s: %dx%d (ID: %d)\n", key, tex.Width, tex.Height, tex.ID)
+	}
 }
 
 func (g *Game) isBlocked(tx, ty int) bool {
@@ -316,7 +371,8 @@ func (g *Game) updateWorld(dt float32) {
 	}
 
 	if rl.IsKeyPressed(rl.KeyEscape) {
-		g.Mode = ModePause
+		g.Mode = ModeMainMenu
+		g.BottomMessage = ""
 		return
 	}
 	if rl.IsKeyPressed(rl.KeyI) {
@@ -375,6 +431,18 @@ func (g *Game) updateInventory() {
 		g.Mode = ModeWorld
 		return
 	}
+
+	if rl.IsMouseButtonPressed(rl.MouseLeftButton) {
+		mouseX, mouseY := rl.GetMouseX(), rl.GetMouseY()
+		_, _, _, gridRects := inventoryOverlayRects()
+		for i, slot := range gridRects {
+			if mouseOverRect(slot, mouseX, mouseY) && i < len(g.Player.Inventory) {
+				g.BottomMessage = systems.UseItemOutOfCombat(&g.Player, i)
+				return
+			}
+		}
+	}
+
 	if rl.IsKeyPressed(rl.KeyUp) && g.MenuIndex > 0 {
 		g.MenuIndex--
 	}
@@ -391,44 +459,120 @@ func (g *Game) updateInventory() {
 }
 
 func (g *Game) updateSell() {
-	if rl.IsKeyPressed(rl.KeyQ) || rl.IsKeyPressed(rl.KeyEscape) {
+	if rl.IsKeyPressed(rl.KeyEscape) || rl.IsKeyPressed(rl.KeyA) {
 		g.Mode = ModeWorld
+		g.BottomMessage = ""
 		return
 	}
-	if rl.IsKeyPressed(rl.KeyUp) && g.MenuIndex > 0 {
-		g.MenuIndex--
+
+	inventorySize := len(g.Player.Inventory)
+	if inventorySize == 0 {
+		return
 	}
-	if rl.IsKeyPressed(rl.KeyDown) && g.MenuIndex < len(g.Player.Inventory)-1 {
-		g.MenuIndex++
+
+	cols := 5
+
+	// Navigation avec Z/Q/S/D et flèches
+	if rl.IsKeyPressed(rl.KeyZ) || rl.IsKeyPressed(rl.KeyUp) {
+		if g.SellIndex-cols >= 0 {
+			g.SellIndex -= cols
+		}
 	}
-	if rl.IsKeyPressed(rl.KeyEnter) && len(g.Player.Inventory) > 0 {
-		g.BottomMessage = systems.SellItem(&g.Player, g.MenuIndex)
-		if g.MenuIndex >= len(g.Player.Inventory) && g.MenuIndex > 0 {
-			g.MenuIndex--
+	if rl.IsKeyPressed(rl.KeyS) || rl.IsKeyPressed(rl.KeyDown) {
+		if g.SellIndex+cols < inventorySize {
+			g.SellIndex += cols
+		} else if g.SellIndex < inventorySize-1 {
+			g.SellIndex = inventorySize - 1
+		}
+	}
+	if rl.IsKeyPressed(rl.KeyQ) || rl.IsKeyPressed(rl.KeyLeft) {
+		if g.SellIndex%cols > 0 {
+			g.SellIndex--
+		}
+	}
+	if rl.IsKeyPressed(rl.KeyD) || rl.IsKeyPressed(rl.KeyRight) {
+		if g.SellIndex%cols < cols-1 && g.SellIndex+1 < inventorySize {
+			g.SellIndex++
+		}
+	}
+
+	// Vente avec clic gauche
+	if rl.IsMouseButtonPressed(rl.MouseLeftButton) {
+		mouseX, mouseY := rl.GetMouseX(), rl.GetMouseY()
+		_, _, _, gridRects := inventoryOverlayRects()
+
+		// Vérifier si le clic est sur un objet valide
+		for i, slot := range gridRects {
+			if i < inventorySize && mouseOverRect(slot, mouseX, mouseY) {
+				g.SellIndex = i // Mettre à jour l'index sélectionné
+				g.BottomMessage = systems.SellItem(&g.Player, g.SellIndex)
+				if g.SellIndex >= inventorySize && g.SellIndex > 0 {
+					g.SellIndex--
+				}
+				break
+			}
 		}
 	}
 }
 
 func (g *Game) updateShop() {
 	stock := systems.GetMerchantStock(g.CurrentMerchantName)
-	if rl.IsKeyPressed(rl.KeyQ) || rl.IsKeyPressed(rl.KeyEscape) {
+	if rl.IsKeyPressed(rl.KeyEscape) || rl.IsKeyPressed(rl.KeyA) {
 		g.Mode = ModeWorld
+		g.BottomMessage = ""
 		return
 	}
-	if rl.IsKeyPressed(rl.KeyUp) && g.ShopIndex > 0 {
-		g.ShopIndex--
+
+	if len(stock) == 0 {
+		return
 	}
-	if rl.IsKeyPressed(rl.KeyDown) && g.ShopIndex < len(stock)-1 {
-		g.ShopIndex++
+
+	cols := 5
+
+	// Navigation avec Z/Q/S/D et flèches
+	if rl.IsKeyPressed(rl.KeyZ) || rl.IsKeyPressed(rl.KeyUp) {
+		if g.ShopIndex-cols >= 0 {
+			g.ShopIndex -= cols
+		}
 	}
-	if rl.IsKeyPressed(rl.KeyEnter) {
-		g.BottomMessage = systems.BuyItem(&g.Player, g.ShopIndex, stock)
+	if rl.IsKeyPressed(rl.KeyS) || rl.IsKeyPressed(rl.KeyDown) {
+		if g.ShopIndex+cols < len(stock) {
+			g.ShopIndex += cols
+		} else if g.ShopIndex < len(stock)-1 {
+			g.ShopIndex = len(stock) - 1
+		}
+	}
+	if rl.IsKeyPressed(rl.KeyQ) || rl.IsKeyPressed(rl.KeyLeft) {
+		if g.ShopIndex%cols > 0 {
+			g.ShopIndex--
+		}
+	}
+	if rl.IsKeyPressed(rl.KeyD) || rl.IsKeyPressed(rl.KeyRight) {
+		if g.ShopIndex%cols < cols-1 && g.ShopIndex+1 < len(stock) {
+			g.ShopIndex++
+		}
+	}
+
+	// Achat avec clic gauche
+	if rl.IsMouseButtonPressed(rl.MouseLeftButton) {
+		mouseX, mouseY := rl.GetMouseX(), rl.GetMouseY()
+		_, _, _, gridRects := inventoryOverlayRects()
+
+		// Vérifier si le clic est sur un objet valide
+		for i, slot := range gridRects {
+			if i < len(stock) && mouseOverRect(slot, mouseX, mouseY) {
+				g.ShopIndex = i // Mettre à jour l'index sélectionné
+				g.BottomMessage = systems.BuyItem(&g.Player, g.ShopIndex, stock)
+				break
+			}
+		}
 	}
 }
 
 func (g *Game) updateForge() {
-	if rl.IsKeyPressed(rl.KeyQ) || rl.IsKeyPressed(rl.KeyEscape) {
+	if rl.IsKeyPressed(rl.KeyQ) || rl.IsKeyPressed(rl.KeyEscape) || rl.IsKeyPressed(rl.KeyA) {
 		g.Mode = ModeWorld
+		g.BottomMessage = ""
 		return
 	}
 	if rl.IsKeyPressed(rl.KeyUp) && g.ForgeIndex > 0 {
@@ -645,7 +789,7 @@ func (g *Game) tryInteractNPC() bool {
 		switch npc.Role {
 		case "Marchand":
 			if npc.Name == "Thésée" {
-				g.MenuIndex = 0
+				g.SellIndex = 0
 				g.Mode = ModeSell
 				g.BottomMessage = npc.Name + " : Que voulez-vous vendre ?"
 			} else {

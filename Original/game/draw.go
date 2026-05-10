@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"strings"
+
 	"tactifight/Original/entities"
 	"tactifight/Original/systems"
 
@@ -126,7 +127,7 @@ func (g *Game) DrawHUD() {
 
 	rl.DrawRectangle(0, 0, ScreenWidth, 68, rl.NewColor(8, 10, 18, 230))
 	rl.DrawLine(0, 68, ScreenWidth, 68, rl.NewColor(214, 208, 0, 180))
-	rl.DrawText(fmt.Sprintf("TACTIFIGHT | %s | Étage %d", g.CurrentMap.Name, p.Etage), 18, 10, 22, rl.NewColor(214, 208, 0, 255))
+	rl.DrawText(fmt.Sprintf("TACTIFIGHT | %s", g.CurrentMap.Name), 18, 10, 22, rl.NewColor(214, 208, 0, 255))
 	drawGreekKeyLine(14, 32, ScreenWidth-28, 10, rl.NewColor(214, 208, 0, 220))
 
 	drawBar(18, 42, 140, 14, p.HP, p.MaxHP, rl.NewColor(80, 200, 100, 255), rl.NewColor(40, 80, 50, 255))
@@ -135,24 +136,61 @@ func (g *Game) DrawHUD() {
 	drawBar(280, 42, 120, 14, p.Mana, p.MaxMana, rl.NewColor(60, 120, 220, 255), rl.NewColor(30, 60, 110, 255))
 	rl.DrawText(fmt.Sprintf("Mana %d/%d", p.Mana, p.MaxMana), 410, 44, 16, rl.RayWhite)
 
-	rl.DrawText(fmt.Sprintf("Or %d", p.Gold), 560, 44, 16, rl.NewColor(214, 208, 0, 255))
+	rl.DrawText(fmt.Sprintf("Or : %d", p.Gold), 560, 44, 16, rl.NewColor(214, 208, 0, 255))
 	rl.DrawText(fmt.Sprintf("Cristaux %d  Minerais %d", p.Cristaux, p.Minerais), 650, 44, 16, rl.LightGray)
 	rl.DrawText(fmt.Sprintf("Niv.%d  XP %d/%d", p.Level, p.XP, p.XPToNext), 920, 44, 16, rl.NewColor(200, 160, 255, 255))
 
 	rl.DrawRectangle(0, ScreenHeight-72, ScreenWidth, 72, rl.NewColor(8, 10, 18, 235))
 	rl.DrawLine(0, ScreenHeight-72, ScreenWidth, ScreenHeight-72, rl.NewColor(214, 208, 0, 180))
+	var rightLines []struct {
+		text     string
+		fontSize int
+		color    rl.Color
+	}
+
 	if g.Interaction != "" {
 		if strings.Contains(g.Interaction, "Marchand") || strings.Contains(g.Interaction, "Forgeron") {
-			drawHUDTextRight(g.Interaction, 20, int32(ScreenHeight-62), rl.NewColor(120, 200, 255, 255))
+			rightLines = append(rightLines, struct {
+				text     string
+				fontSize int
+				color    rl.Color
+			}{g.Interaction, 20, rl.NewColor(120, 200, 255, 255)})
 		} else {
 			rl.DrawText(g.Interaction, 18, int32(ScreenHeight-62), 20, rl.NewColor(120, 200, 255, 255))
 		}
 	}
-	rl.DrawText("WASD:déplacer  E:interagir  I:inventaire  ,:carte  Échap:pause", 18, int32(ScreenHeight-36), 18, rl.Gray)
+
+	rightLines = append(rightLines, struct {
+		text     string
+		fontSize int
+		color    rl.Color
+	}{"WASD:déplacer  E:interagir  I:inventaire  ,:carte  Échap : menu", 18, rl.Gray})
+
 	if g.Mode == ModeShop || g.Mode == ModeForge || strings.Contains(g.BottomMessage, "Aristée") {
-		drawHUDTextRight(g.BottomMessage, 18, int32(ScreenHeight-36), rl.RayWhite)
+		rightLines = append(rightLines, struct {
+			text     string
+			fontSize int
+			color    rl.Color
+		}{g.BottomMessage, 18, rl.RayWhite})
 	} else {
 		rl.DrawText(g.BottomMessage, 18, int32(ScreenHeight-36), 18, rl.RayWhite)
+	}
+
+	if len(rightLines) > 0 {
+		drawHUDTextRightStack(rightLines)
+	}
+}
+
+func drawHUDTextRightStack(lines []struct {
+	text     string
+	fontSize int
+	color    rl.Color
+}) {
+	y := int32(ScreenHeight - 36)
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := lines[i]
+		drawHUDTextRight(line.text, line.fontSize, y, line.color)
+		y -= int32(line.fontSize + 4)
 	}
 }
 
@@ -313,10 +351,6 @@ func drawBar(x, y, width, height, value, max int, fillColor, backColor rl.Color)
 	rl.DrawRectangleLines(int32(x), int32(y), int32(width), int32(height), rl.NewColor(220, 220, 220, 255))
 }
 
-func drawOverlayPanel(x, y, width, height int, title string) {
-	drawGreekPanel(x, y, width, height, title)
-}
-
 func drawGreekPanel(x, y, width, height int, title string) {
 	panel := rl.NewColor(24, 20, 14, 200)
 	border := rl.NewColor(220, 190, 50, 255)
@@ -369,47 +403,211 @@ func (g *Game) DrawClassSelect() {
 
 func (g *Game) DrawInventoryOverlay() {
 	drawOverlayPanel(160, 100, 960, 520, "Inventaire")
-	y := 150
-	if len(g.Player.Inventory) == 0 {
-		rl.DrawText("Inventaire vide.", 200, int32(y), 22, rl.NewColor(230, 220, 180, 255))
+
+	weaponRect, armorRect, potionRect, gridRects := inventoryOverlayRects()
+	mouseX, mouseY := rl.GetMouseX(), rl.GetMouseY()
+
+	drawInventorySlot(weaponRect, "Arme", fmt.Sprintf("Niv. %d", g.Player.WeaponLevel), mouseX, mouseY)
+	drawInventorySlot(armorRect, "Armure", fmt.Sprintf("Niv. %d", g.Player.ArmorLevel), mouseX, mouseY)
+
+	potionCount := countInventoryType(g.Player.Inventory, "heal") + countInventoryType(g.Player.Inventory, "mana") + countInventoryType(g.Player.Inventory, "poison")
+	drawInventorySlot(potionRect, "Potions", fmt.Sprintf("%d disponibles", potionCount), mouseX, mouseY)
+
+	rl.DrawText("Objets disponibles:", int32(gridRects[0].X), int32(gridRects[0].Y-28), 20, rl.NewColor(230, 220, 180, 255))
+	for i, slot := range gridRects {
+		itemName := "Vide"
+		itemKey := ""
+		itemIcon := rl.Texture2D{}
+		if i < len(g.Player.Inventory) {
+			itemKey = g.Player.Inventory[i]
+			item, ok := entities.ItemsDB[itemKey]
+			if ok {
+				itemName = item.Name
+				itemIcon = g.ItemIcons[itemKey]
+			} else {
+				itemName = strings.Title(itemKey)
+			}
+		}
+		renderInventoryGridSlot(slot, itemName, "", itemKey, itemIcon, mouseX, mouseY, i < len(g.Player.Inventory), false)
+	}
+
+	// Afficher le tooltip si le curseur est sur un objet
+	for i, slot := range gridRects {
+		if i < len(g.Player.Inventory) && mouseOverRect(slot, mouseX, mouseY) {
+			g.DrawItemTooltip(g.Player.Inventory[i], mouseX, mouseY)
+			break
+		}
+	}
+
+	rl.DrawText("Cliquez sur un objet pour l'utiliser ou l'équiper.", 200, 500, 18, rl.LightGray)
+	rl.DrawText("Échap pour fermer.", 200, 520, 18, rl.LightGray)
+}
+
+func inventoryOverlayRects() (rl.Rectangle, rl.Rectangle, rl.Rectangle, []rl.Rectangle) {
+	weaponRect := rl.Rectangle{X: 220, Y: 150, Width: 200, Height: 120}
+	armorRect := rl.Rectangle{X: 470, Y: 150, Width: 200, Height: 120}
+	potionRect := rl.Rectangle{X: 720, Y: 150, Width: 200, Height: 120}
+
+	gridRects := make([]rl.Rectangle, 10)
+	gridX := float32(200)
+	gridY := float32(300)
+	slotSize := float32(140)
+	gap := float32(18)
+	for i := 0; i < 10; i++ {
+		col := i % 5
+		row := i / 5
+		gridRects[i] = rl.Rectangle{
+			X:      gridX + float32(col)*(slotSize+gap),
+			Y:      gridY + float32(row)*(slotSize+gap),
+			Width:  slotSize,
+			Height: slotSize,
+		}
+	}
+	return weaponRect, armorRect, potionRect, gridRects
+}
+
+func drawInventorySlot(rect rl.Rectangle, title, value string, mouseX, mouseY int32) {
+	bg := rl.NewColor(20, 24, 32, 220)
+	border := rl.NewColor(220, 200, 80, 255)
+	if mouseOverRect(rect, mouseX, mouseY) {
+		border = rl.NewColor(120, 200, 255, 255)
+	}
+	rl.DrawRectangleRec(rect, bg)
+	rl.DrawRectangleLinesEx(rect, 2, border)
+	rl.DrawText(title, int32(rect.X+14), int32(rect.Y+14), 20, rl.NewColor(230, 220, 180, 255))
+	rl.DrawText(value, int32(rect.X+14), int32(rect.Y+44), 18, rl.LightGray)
+}
+
+func renderInventoryGridSlot(rect rl.Rectangle, title, subtitle, itemKey string, iconTex rl.Texture2D, mouseX, mouseY int32, filled, selected bool) {
+	bg := rl.NewColor(18, 22, 28, 200)
+	border := rl.NewColor(80, 80, 100, 255)
+	textColor := rl.NewColor(170, 170, 170, 255)
+	if !filled {
+		textColor = rl.NewColor(110, 110, 120, 255)
+	}
+	if mouseOverRect(rect, mouseX, mouseY) || selected {
+		border = rl.NewColor(120, 200, 255, 255)
+	}
+	rl.DrawRectangleRec(rect, bg)
+	rl.DrawRectangleLinesEx(rect, 2, border)
+
+	if iconTex.ID != 0 {
+		size := float32(72)
+		src := rl.NewRectangle(0, 0, float32(iconTex.Width), float32(iconTex.Height))
+		dst := rl.NewRectangle(rect.X+rect.Width/2-size/2, rect.Y+12, size, size)
+		rl.DrawTexturePro(iconTex, src, dst, rl.NewVector2(0, 0), 0, rl.White)
+		rl.DrawText(title, int32(rect.X+10), int32(rect.Y+rect.Height-26), 16, textColor)
+		if subtitle != "" {
+			rl.DrawText(subtitle, int32(rect.X+10), int32(rect.Y+rect.Height-12), 14, rl.NewColor(214, 208, 0, 255))
+		}
 		return
 	}
-	for i, item := range g.Player.Inventory {
-		rl.DrawText(item, 200, int32(y+30*i), 20, rl.NewColor(230, 220, 180, 255))
+
+	if title == "Vide" {
+		rl.DrawText(title, int32(rect.X+10), int32(rect.Y+rect.Height/2-10), 16, textColor)
+		return
 	}
+
+	text := title
+	if len(text) > 18 {
+		text = text[:18]
+	}
+	rl.DrawText(text, int32(rect.X+10), int32(rect.Y+rect.Height/2-20), 16, textColor)
+	if subtitle != "" {
+		rl.DrawText(subtitle, int32(rect.X+10), int32(rect.Y+rect.Height-22), 14, rl.NewColor(214, 208, 0, 255))
+	}
+}
+
+func mouseOverRect(rect rl.Rectangle, mouseX, mouseY int32) bool {
+	return mouseX >= int32(rect.X) && mouseX <= int32(rect.X+rect.Width) && mouseY >= int32(rect.Y) && mouseY <= int32(rect.Y+rect.Height)
+}
+
+func countInventoryType(inventory []string, typ string) int {
+	count := 0
+	for _, key := range inventory {
+		item, ok := entities.ItemsDB[key]
+		if ok && item.Type == typ {
+			count++
+		}
+	}
+	return count
+}
+
+func drawOverlayPanel(x, y, width, height int, title string) {
+	drawGreekPanel(x, y, width, height, title)
 }
 
 func (g *Game) DrawShopOverlay() {
 	drawOverlayPanel(160, 100, 960, 520, "Boutique")
 	stock := systems.GetMerchantStock(g.CurrentMerchantName)
-	y := 150
-	for i, entry := range stock {
-		item, ok := entities.ItemsDB[entry.ItemKey]
-		name := entry.ItemKey
-		if ok {
-			name = item.Name
+	_, _, _, gridRects := inventoryOverlayRects()
+	mouseX, mouseY := rl.GetMouseX(), rl.GetMouseY()
+
+	rl.DrawText("Objets disponibles:", int32(gridRects[0].X), int32(gridRects[0].Y-28), 20, rl.NewColor(230, 220, 180, 255))
+
+	for i, slot := range gridRects {
+		if i < len(stock) {
+			entry := stock[i]
+			item, ok := entities.ItemsDB[entry.ItemKey]
+			name := entry.ItemKey
+			itemIcon := rl.Texture2D{}
+			if ok {
+				name = item.Name
+				itemIcon = g.ItemIcons[entry.ItemKey]
+			}
+			renderInventoryGridSlot(slot, name, fmt.Sprintf("%d or", entry.Price), entry.ItemKey, itemIcon, mouseX, mouseY, true, i == g.ShopIndex)
+		} else {
+			renderInventoryGridSlot(slot, "Vide", "", "", rl.Texture2D{}, mouseX, mouseY, false, false)
 		}
-		rl.DrawText(fmt.Sprintf("%d) %s - %d or", i+1, name, entry.Price), 200, int32(y+30*i), 20, rl.RayWhite)
 	}
+
+	// Afficher le tooltip si le curseur est sur un objet
+	for i, slot := range gridRects {
+		if i < len(stock) && mouseOverRect(slot, mouseX, mouseY) {
+			g.DrawItemTooltip(stock[i].ItemKey, mouseX, mouseY)
+			break
+		}
+	}
+
+	rl.DrawText("Entrée pour acheter.", 200, int32(gridRects[len(gridRects)-1].Y+gridRects[len(gridRects)-1].Height+20), 18, rl.LightGray)
+	rl.DrawText("A : quitter le marchand", 200, int32(gridRects[len(gridRects)-1].Y+gridRects[len(gridRects)-1].Height+40), 18, rl.LightGray)
 }
 
 func (g *Game) DrawSellOverlay() {
 	drawOverlayPanel(160, 100, 960, 520, "Vendre")
-	y := 150
-	for i, itemKey := range g.Player.Inventory {
-		item, ok := entities.ItemsDB[itemKey]
-		name := itemKey
-		price := 0
-		if ok {
-			name = item.Name
-			price = systems.GetSellPrice(itemKey)
+	_, _, _, gridRects := inventoryOverlayRects()
+	mouseX, mouseY := rl.GetMouseX(), rl.GetMouseY()
+
+	rl.DrawText("Objets à vendre:", int32(gridRects[0].X), int32(gridRects[0].Y-28), 20, rl.NewColor(230, 220, 180, 255))
+
+	for i, slot := range gridRects {
+		if i < len(g.Player.Inventory) {
+			itemKey := g.Player.Inventory[i]
+			item, ok := entities.ItemsDB[itemKey]
+			name := itemKey
+			itemIcon := rl.Texture2D{}
+			price := 0
+			if ok {
+				name = item.Name
+				itemIcon = g.ItemIcons[itemKey]
+				price = systems.GetSellPrice(itemKey)
+			}
+			renderInventoryGridSlot(slot, name, fmt.Sprintf("%d or", price), itemKey, itemIcon, mouseX, mouseY, true, i == g.SellIndex)
+		} else {
+			renderInventoryGridSlot(slot, "Vide", "", "", rl.Texture2D{}, mouseX, mouseY, false, false)
 		}
-		marker := "  "
-		if i == g.MenuIndex {
-			marker = "> "
-		}
-		rl.DrawText(fmt.Sprintf("%s%d) %s - %d or", marker, i+1, name, price), 200, int32(y+30*i), 20, rl.RayWhite)
 	}
+
+	// Afficher le tooltip si le curseur est sur un objet
+	for i, slot := range gridRects {
+		if i < len(g.Player.Inventory) && mouseOverRect(slot, mouseX, mouseY) {
+			g.DrawItemTooltip(g.Player.Inventory[i], mouseX, mouseY)
+			break
+		}
+	}
+
+	rl.DrawText("Entrée pour vendre.", 200, int32(gridRects[len(gridRects)-1].Y+gridRects[len(gridRects)-1].Height+20), 18, rl.LightGray)
+	rl.DrawText("A : quitter le marchand", 200, int32(gridRects[len(gridRects)-1].Y+gridRects[len(gridRects)-1].Height+40), 18, rl.LightGray)
 }
 
 func (g *Game) DrawForgeOverlay() {
@@ -423,6 +621,7 @@ func (g *Game) DrawForgeOverlay() {
 		}
 		rl.DrawText(fmt.Sprintf("%d) %s - %d or", i+1, name, recipe.GoldCost), 200, int32(y+30*i), 20, rl.RayWhite)
 	}
+	rl.DrawText("A : quitter le marchand", 200, int32(y+30*len(systems.ForgeRecipes)+40), 18, rl.LightGray)
 }
 
 func (g *Game) DrawBattle() {
@@ -435,6 +634,63 @@ func (g *Game) DrawBattle() {
 	rl.DrawText(fmt.Sprintf("Ennemi : %s - %d/%d PV", g.Combat.Enemy.Name, g.Combat.Enemy.HP, g.Combat.Enemy.MaxHP), 140, 160, 20, rl.RayWhite)
 	for i, msg := range g.Combat.Log {
 		rl.DrawText(msg, 140, int32(220+28*i), 20, rl.LightGray)
+	}
+}
+
+func (g *Game) DrawItemTooltip(itemKey string, mouseX, mouseY int32) {
+	item, exists := entities.ItemsDB[itemKey]
+	if !exists {
+		return
+	}
+
+	// Calculer la position de la fenêtre (à droite du curseur, mais pas hors écran)
+	tooltipWidth := int32(200)
+	tooltipHeight := int32(120)
+	tooltipX := mouseX + 20
+	tooltipY := mouseY - 60
+
+	// Ajuster si la fenêtre sort de l'écran
+	if tooltipX+tooltipWidth > ScreenWidth {
+		tooltipX = mouseX - tooltipWidth - 20
+	}
+	if tooltipY < 0 {
+		tooltipY = 10
+	}
+	if tooltipY+tooltipHeight > ScreenHeight {
+		tooltipY = ScreenHeight - tooltipHeight - 10
+	}
+
+	// Dessiner le fond de la fenêtre
+	bgColor := rl.NewColor(40, 40, 50, 240)
+	borderColor := rl.NewColor(220, 200, 80, 255)
+	rl.DrawRectangleRounded(rl.NewRectangle(float32(tooltipX), float32(tooltipY), float32(tooltipWidth), float32(tooltipHeight)), 0.1, 4, bgColor)
+	rl.DrawRectangleRoundedLines(rl.NewRectangle(float32(tooltipX), float32(tooltipY), float32(tooltipWidth), float32(tooltipHeight)), 0.1, 4, borderColor)
+
+	// Afficher le nom de l'objet
+	rl.DrawText(item.Name, tooltipX+10, tooltipY+10, 18, rl.NewColor(230, 220, 180, 255))
+
+	// Afficher le type
+	rl.DrawText("Type: "+item.Type, tooltipX+10, tooltipY+35, 14, rl.LightGray)
+
+	// Afficher les stats selon le type
+	var statsText string
+	switch item.Type {
+	case "weapon":
+		statsText = fmt.Sprintf("Dégâts: %d\nVitesse: Moyenne\nCritique: 5%%", item.Effect)
+	case "armor":
+		statsText = fmt.Sprintf("Défense: %d\nRésistance: %d\nBonus: +10 PV", item.Effect, item.Effect/2)
+	case "heal":
+		statsText = fmt.Sprintf("Soin: %d PV\nDurée: Instantané\nType: Consommable", item.Effect)
+	case "mana":
+		statsText = fmt.Sprintf("Mana: %d\nDurée: Instantané\nType: Consommable", item.Effect)
+	default:
+		statsText = fmt.Sprintf("Effet: %d", item.Effect)
+	}
+
+	// Afficher les stats (ligne par ligne)
+	lines := strings.Split(statsText, "\n")
+	for i, line := range lines {
+		rl.DrawText(line, tooltipX+10, tooltipY+55+int32(i*15), 12, rl.NewColor(200, 200, 200, 255))
 	}
 }
 

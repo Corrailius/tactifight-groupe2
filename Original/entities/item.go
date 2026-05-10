@@ -4,27 +4,22 @@ type Item struct {
 	Name   string
 	Type   string
 	Effect int
+	Icon   string
 }
 
 var ItemsDB = map[string]Item{
-	"potion de vie":            {"Potion de Vie", "heal", 50},
-	"potion de mana":           {"Potion de Mana", "mana", 30},
-	"potion de poison":         {"Potion de Poison", "poison", 3},
-	"potion de poison cosmique":{"Potion de Poison Cosmique", "poison", 5},
-	"bave de chameau mutant":   {"Bave de Chameau Mutant", "material", 0},
-	"sceptre-laser doré":       {"Sceptre-Laser Doré", "equip", 5},
-	"trône gravitationnel":     {"Trône Gravitationnel", "artefact", 20},
-	"chapeau de rebelle":       {"Chapeau de Rebelle", "gear", 0},
-	"tunique de rebelle":       {"Tunique de Rebelle", "gear", 0},
-	"bottes de rebelle":        {"Bottes de Rebelle", "gear", 0},
-	"circuit imprimé":          {"Circuit Imprimé", "material", 0},
-	"peau de chameau":          {"Peau de Chameau", "material", 0},
-	"morceau de cuir":          {"Morceau de Cuir", "material", 0},
-	"poil de chameau":          {"Poil de Chameau", "material", 0},
-	"amélioration d'inventaire":{"Amélioration d'Inventaire", "inventory_upgrade", 0},
-	"livre de sort : explosion de sable cosmique": {
-		"Livre de Sort : Explosion de Sable Cosmique", "spell", 0,
-	},
+	"potion de santé":    {"Potion de Santé", "heal", 50, "consommables/82-health_potion.png"},
+	"potion de mana":     {"Potion de Mana", "mana", 30, "consommables/81-potion_mana.png"},
+	"potion puissante":   {"Potion Puissante", "heal", 100, "consommables/83-strong_potion.png"},
+	"épée dorée":         {"Épée Dorée", "weapon", 5, "equipements/armes/87-épée_dorée.png"},
+	"épée corrompue":     {"Épée Corrompue", "weapon", 6, "equipements/armes/88-épée_corrompue.png"},
+	"glaive du guerrier": {"Glaive du Guerrier", "weapon", 7, "equipements/armes/89-glaive_du_guerrier.png"},
+	"épée de feu":        {"Épée de Feu", "weapon", 8, "equipements/armes/90-épée_de_feu.png"},
+	"épée de foudre":     {"Épée de Foudre", "weapon", 9, "equipements/armes/91-épée_de_foudre.png"},
+	"dague empoisonée":   {"Dague Empoisonnée", "weapon", 4, "equipements/armes/92-dague_empoisonee.png"},
+	"armure d'argent":    {"Armure d'Argent", "armor", 5, "equipements/armures/85-silver_armor.png"},
+	"armure dorée":       {"Armure Dorée", "armor", 8, "equipements/armures/86-golden_armor.png"},
+	"coin":               {"Coin", "devise", 1, "devise/84-coin.png"},
 }
 
 type Spell struct {

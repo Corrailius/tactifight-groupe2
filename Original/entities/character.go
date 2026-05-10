@@ -59,8 +59,8 @@ func NewCharacter(name, class string) Character {
 		XP:                0,
 		XPToNext:          50,
 		Etage:             1,
-		Gold:              100,
-		Inventory:         []string{"potion de vie", "potion de vie", "potion de vie"},
+		Gold:              500,
+		Inventory:         []string{"coin", "potion de santé", "potion de santé", "potion de santé"},
 		InventoryCapacity: 10,
 		Equipment:         Equipment{},
 		Skills:            []string{},
@@ -105,7 +105,7 @@ func (c *Character) GainXP(amount int) []string {
 			spell := "Boule de feu"
 			if !ContainsStr(c.Skills, spell) {
 				c.Skills = append(c.Skills, spell)
-				msgs = append(msgs, "📖 Sort appris : Boule de feu !")
+				msgs = append(msgs, " Sort appris : Boule de feu !")
 			}
 		}
 	}

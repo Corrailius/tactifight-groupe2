@@ -34,44 +34,26 @@ func UseItemOutOfCombat(c *entities.Character, idx int) string {
 		c.RemoveFromInventory(name)
 		return fmt.Sprintf("🔮 %s utilisé : +%d Mana (%d/%d)", item.Name, c.Mana-old, c.Mana, c.MaxMana)
 
-	case "poison":
-		return "La potion de poison ne peut être utilisée qu'en combat !"
-
 	case "gear":
 		msg := c.Equip(name)
 		return msg
 
-	case "equip":
-		if item.Name == "Sceptre-Laser Doré" {
-			c.WeaponLevel += item.Effect
+	case "weapon":
+		if w, ok := entities.WeaponDB[name]; ok {
+			c.WeaponLevel += w.Attack
 			c.RemoveFromInventory(name)
-			return fmt.Sprintf("⚔️ +%d ATK permanent (Sceptre-Laser Doré) !", item.Effect)
+			return fmt.Sprintf("⚔️ %s équipée ! +%d ATK", item.Name, w.Attack)
 		}
 
-	case "artefact":
-		if item.Name == "Trône Gravitationnel" {
-			c.MaxHP += item.Effect
-			c.HP += item.Effect
-			if c.HP > c.MaxHP {
-				c.HP = c.MaxHP
-			}
+	case "armor":
+		if a, ok := entities.ArmorDB[name]; ok {
+			c.ArmorLevel += a.BonusDefense
 			c.RemoveFromInventory(name)
-			return fmt.Sprintf("👑 PV max +%d (Trône Gravitationnel) !", item.Effect)
+			return fmt.Sprintf("🛡️ %s équipée ! +%d DEF", item.Name, a.BonusDefense)
 		}
 
-	case "spell":
-		spell := "Explosion de sable cosmique"
-		if !entities.ContainsStr(c.Skills, spell) {
-			c.Skills = append(c.Skills, spell)
-			c.RemoveFromInventory(name)
-			return "📖 Sort appris : Explosion de sable cosmique !"
-		}
-		return "Vous connaissez déjà ce sort."
-
-	case "inventory_upgrade":
-		msg := c.UpgradeInventorySlot()
-		c.RemoveFromInventory(name)
-		return msg
+	case "devise":
+		return "Une pièce ne se consomme pas ici. Utilise-la pour acheter des objets."
 	}
 
 	return "Cet objet ne peut pas être utilisé ici."
