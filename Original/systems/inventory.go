@@ -39,18 +39,12 @@ func UseItemOutOfCombat(c *entities.Character, idx int) string {
 		return msg
 
 	case "weapon":
-		if w, ok := entities.WeaponDB[name]; ok {
-			c.WeaponLevel += w.Attack
-			c.RemoveFromInventory(name)
-			return fmt.Sprintf("⚔️ %s équipée ! +%d ATK", item.Name, w.Attack)
-		}
+		msg := c.Equip(name)
+		return msg
 
 	case "armor":
-		if a, ok := entities.ArmorDB[name]; ok {
-			c.ArmorLevel += a.BonusDefense
-			c.RemoveFromInventory(name)
-			return fmt.Sprintf("🛡️ %s équipée ! +%d DEF", item.Name, a.BonusDefense)
-		}
+		msg := c.Equip(name)
+		return msg
 
 	case "devise":
 		return "Une pièce ne se consomme pas ici. Utilise-la pour acheter des objets."

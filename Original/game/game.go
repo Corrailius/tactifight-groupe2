@@ -434,7 +434,15 @@ func (g *Game) updateInventory() {
 
 	if rl.IsMouseButtonPressed(rl.MouseLeftButton) {
 		mouseX, mouseY := rl.GetMouseX(), rl.GetMouseY()
-		_, _, _, gridRects := inventoryOverlayRects()
+		weaponRect, armorRect, _, gridRects := inventoryOverlayRects()
+		if mouseOverRect(weaponRect, mouseX, mouseY) && g.Player.Equipment.Weapon != "" {
+			g.BottomMessage = g.Player.UnequipWeapon()
+			return
+		}
+		if mouseOverRect(armorRect, mouseX, mouseY) && g.Player.Equipment.Armor != "" {
+			g.BottomMessage = g.Player.UnequipArmor()
+			return
+		}
 		for i, slot := range gridRects {
 			if mouseOverRect(slot, mouseX, mouseY) && i < len(g.Player.Inventory) {
 				g.BottomMessage = systems.UseItemOutOfCombat(&g.Player, i)

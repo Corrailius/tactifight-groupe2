@@ -7,9 +7,11 @@ import (
 )
 
 type Equipment struct {
-	Head  string
-	Torso string
-	Feet  string
+	Head   string
+	Torso  string
+	Feet   string
+	Weapon string
+	Armor  string
 }
 
 type Character struct {
@@ -113,40 +115,93 @@ func (c *Character) GainXP(amount int) []string {
 }
 
 func (c *Character) Equip(item string) string {
-	lower := strings.ToLower(item)
-	var slot string
-	switch lower {
-	case "chapeau de rebelle":
-		slot = "Head"
-	case "tunique de rebelle":
-		slot = "Torso"
-	case "bottes de rebelle":
-		slot = "Feet"
-	default:
-		return "Impossible d'équiper " + item
+	lower := strings.ToLower(strings.TrimSpace(item))
+	itemData, ok := ItemsDB[lower]
+	if !ok {
+		return "Objet inconnu."
 	}
-	if !c.RemoveFromInventory(lower) {
-		return "Objet non trouvé dans l'inventaire."
+
+	if itemData.Type == "gear" {
+		var slot *string
+		switch lower {
+		case "chapeau de rebelle":
+			slot = &c.Equipment.Head
+		case "tunique de rebelle":
+			slot = &c.Equipment.Torso
+		case "bottes de rebelle":
+			slot = &c.Equipment.Feet
+		default:
+			return "Impossible d'équiper " + itemData.Name
+		}
+		if *slot != "" && len(c.Inventory) >= c.InventoryCapacity {
+			return "Inventaire plein pour remplacer l'équipement."
+		}
+		if !c.RemoveFromInventory(lower) {
+			return "Objet non trouvé dans l'inventaire."
+		}
+		if *slot != "" {
+			c.AddToInventory(*slot)
+		}
+		*slot = lower
+		c.RecalcMaxHP()
+		return itemData.Name + " équipé."
 	}
-	switch slot {
-	case "Head":
-		if c.Equipment.Head != "" {
-			c.AddToInventory(c.Equipment.Head)
+
+	if itemData.Type == "weapon" {
+		if c.Equipment.Weapon != "" && len(c.Inventory) >= c.InventoryCapacity {
+			return "Inventaire plein pour remplacer l'arme équipée."
 		}
-		c.Equipment.Head = item
-	case "Torso":
-		if c.Equipment.Torso != "" {
-			c.AddToInventory(c.Equipment.Torso)
+		if !c.RemoveFromInventory(lower) {
+			return "Objet non trouvé dans l'inventaire."
 		}
-		c.Equipment.Torso = item
-	case "Feet":
-		if c.Equipment.Feet != "" {
-			c.AddToInventory(c.Equipment.Feet)
+		if c.Equipment.Weapon != "" {
+			c.AddToInventory(c.Equipment.Weapon)
 		}
-		c.Equipment.Feet = item
+		c.Equipment.Weapon = lower
+		c.WeaponLevel = itemData.Effect
+		return itemData.Name + " équipée."
 	}
-	c.RecalcMaxHP()
-	return item + " équipé."
+
+	if itemData.Type == "armor" {
+		if c.Equipment.Armor != "" && len(c.Inventory) >= c.InventoryCapacity {
+			return "Inventaire plein pour remplacer l'armure équipée."
+		}
+		if !c.RemoveFromInventory(lower) {
+			return "Objet non trouvé dans l'inventaire."
+		}
+		if c.Equipment.Armor != "" {
+			c.AddToInventory(c.Equipment.Armor)
+		}
+		c.Equipment.Armor = lower
+		c.ArmorLevel = itemData.Effect
+		return itemData.Name + " équipée."
+	}
+
+	return "Impossible d'équiper " + itemData.Name
+}
+
+func (c *Character) UnequipWeapon() string {
+	if c.Equipment.Weapon == "" {
+		return "Aucune arme équipée."
+	}
+	if !c.AddToInventory(c.Equipment.Weapon) {
+		return "Inventaire plein, impossible de déséquiper l'arme."
+	}
+	c.Equipment.Weapon = ""
+	c.WeaponLevel = 1
+	return "Arme déséquipée."
+}
+
+func (c *Character) UnequipArmor() string {
+	if c.Equipment.Armor == "" {
+		return "Aucune armure équipée."
+	}
+	if !c.AddToInventory(c.Equipment.Armor) {
+		return "Inventaire plein, impossible de déséquiper l'armure."
+	}
+	c.Equipment.Armor = ""
+	c.ArmorLevel = 1
+	return "Armure déséquipée."
 }
 
 func (c *Character) RecalcMaxHP() {
