@@ -22,10 +22,10 @@ var EquipmentShopStock = []ShopEntry{
 }
 
 var ConsumablesShopStock = []ShopEntry{
-	{"potion de mana", 30},
+	{"potion de mana", 50},
 	{"potion de santé", 50},
-	{"potion puissante", 100},
-	{"potion de force", 100},
+	{"potion puissante", 50},
+	{"coin", 100},
 }
 
 func GetMerchantStock(merchantName string) []ShopEntry {
@@ -66,16 +66,16 @@ func BuyItem(c *entities.Character, idx int, stock []ShopEntry) string {
 }
 
 func GetSellPrice(itemKey string) int {
-	// Prix fixes pour les potions
+	// Prix fixes pour les potions et le coin
 	switch itemKey {
 	case "potion de mana":
-		return 150
+		return 50
 	case "potion de santé":
-		return 150
+		return 50
 	case "potion puissante":
-		return 150
-	case "potion de force":
-		return 150
+		return 50
+	case "coin":
+		return 100
 	}
 
 	// Pour les équipements : 80% du prix d'achat

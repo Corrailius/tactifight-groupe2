@@ -16,9 +16,7 @@ const (
 	PhaseFled
 )
 
-// ---------------------------------------------------------------------------
 // CombatState — single fight (one enemy), unchanged logic
-// ---------------------------------------------------------------------------
 
 type CombatState struct {
 	Player      *entities.Character
@@ -64,7 +62,7 @@ func (cs *CombatState) addLog(msg string) {
 }
 
 func (cs *CombatState) PlayerAttack() {
-	dmg := maxCombat(1, cs.Player.WeaponLevel*4+cs.Rng.Intn(6)-2-cs.Enemy.Defense/2)
+	dmg := maxCombat(1, (cs.Player.WeaponLevel+cs.Player.WeaponBuffBonus)*4+cs.Rng.Intn(6)-2-cs.Enemy.Defense/2)
 	cs.Enemy.HP -= dmg
 	if cs.Enemy.HP < 0 {
 		cs.Enemy.HP = 0
@@ -98,6 +96,10 @@ func (cs *CombatState) PlayerCastSpell(spellIndex int) {
 			cs.Enemy.HP = 0
 		}
 		cs.addLog(fmt.Sprintf("🔥 %s → %d dégâts à %s !", spell.Name, spell.Damage, cs.Enemy.Name))
+		if spell.Name == "Boule de feu" {
+			cs.Enemy.FireballBurnTurns += 3
+			cs.addLog(fmt.Sprintf("🔥 %s est brûlé pour %d tours !", cs.Enemy.Name, cs.Enemy.FireballBurnTurns))
+		}
 	case "heal":
 		heal := -spell.Damage
 		cs.Player.HP += heal
@@ -144,6 +146,12 @@ func (cs *CombatState) PlayerUseItem(itemIndex int) {
 		cs.addLog(fmt.Sprintf("🔮 +%d Mana (%d/%d)", cs.Player.Mana-old, cs.Player.Mana, cs.Player.MaxMana))
 		cs.Player.RemoveFromInventory(name)
 
+	case "strength", "weapon":
+		cs.Player.WeaponBuffBonus += item.Effect
+		cs.Player.BuffTurnsRemaining += 3
+		cs.addLog(fmt.Sprintf("⚡ %s utilisé : +%d d'ATQ (%d cumulés)", item.Name, item.Effect, cs.Player.WeaponBuffBonus))
+		cs.Player.RemoveFromInventory(name)
+
 	case "poison":
 		cs.Enemy.PoisonTurns = item.Effect
 		cs.addLog(fmt.Sprintf("☠️ %s empoisonné (%d tours) !", cs.Enemy.Name, item.Effect))
@@ -184,6 +192,28 @@ func (cs *CombatState) endPlayerTurn() {
 	if msg := cs.Player.ApplyFireballBurn(); msg != "" {
 		cs.addLog(msg)
 	}
+	if cs.Enemy.FireballBurnTurns > 0 {
+		burnDmg := 5
+		cs.Enemy.HP -= burnDmg
+		if cs.Enemy.HP < 0 {
+			cs.Enemy.HP = 0
+		}
+		cs.Enemy.FireballBurnTurns--
+		cs.addLog(fmt.Sprintf("🔥 %s subit %d dégâts de brûlure ! (%d tours restants)", cs.Enemy.Name, burnDmg, cs.Enemy.FireballBurnTurns))
+		if cs.Enemy.IsDead() {
+			cs.Phase = PhaseVictory
+			cs.addLog(fmt.Sprintf("🏆 %s est réduit en cendres !", cs.Enemy.Name))
+			cs.checkEnemyDead()
+			return
+		}
+	}
+	if cs.Player.BuffTurnsRemaining > 0 {
+		cs.Player.BuffTurnsRemaining--
+		if cs.Player.BuffTurnsRemaining == 0 {
+			cs.Player.WeaponBuffBonus = 0
+			cs.addLog("⚡ Le bonus de force de la potion se dissipe.")
+		}
+	}
 	if cs.Player.IsDead() {
 		cs.Phase = PhaseDefeat
 		cs.addLog(fmt.Sprintf("💀 %s est tombé au combat !", cs.Player.Name))
@@ -215,6 +245,15 @@ func (cs *CombatState) checkEnemyDead() {
 		cs.addLog(m)
 	}
 	cs.addLog(fmt.Sprintf("🏆 Victoire ! +%d or +%d XP", cs.Enemy.GoldReward, cs.Enemy.XPReward))
+
+	// 50% chance to earn a coin
+	if rand.Intn(2) == 0 {
+		if cs.Player.AddToInventory("coin") {
+			cs.addLog("🪙 Vous avez reçu 1 coin !")
+		} else {
+			cs.addLog("⚠️ Vous aviez droit à 1 coin mais l'inventaire est plein !")
+		}
+	}
 	cs.Player.Etage++
 	cs.addLog(fmt.Sprintf("Vous montez à l'étage %d.", cs.Player.Etage))
 

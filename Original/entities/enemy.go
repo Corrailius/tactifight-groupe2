@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
+	"os"
 
 	rl "github.com/gen2brain/raylib-go/raylib"
 )
@@ -33,23 +34,25 @@ type Enemy struct {
 	AnimSort             []rl.Texture2D
 	AnimHeal             []rl.Texture2D
 	AnimFireball         []rl.Texture2D
+	AnimDeath            []rl.Texture2D
 	CurrentAnim          []rl.Texture2D
 	AnimState            string
 	AnimLoop             bool
 }
 
 type Monster struct {
-	Name        string
-	HP          int
-	MaxHP       int
-	Attack      int
-	Defense     int
-	XPReward    int
-	GoldReward  int
-	Initiative  int
-	PoisonTurns int
-	PatternID   int
-	LastAction  string
+	Name              string
+	HP                int
+	MaxHP             int
+	Attack            int
+	Defense           int
+	XPReward          int
+	GoldReward        int
+	Initiative        int
+	PoisonTurns       int
+	FireballBurnTurns int
+	PatternID         int
+	LastAction        string
 }
 
 func (m *Monster) IsDead() bool { return m.HP <= 0 }
@@ -319,12 +322,12 @@ func patternNecromancer(mob *Monster, c *Character, rng *rand.Rand) string {
 func NewNecromancerMonster() Monster {
 	return Monster{
 		Name:       "Nécromancer",
-		HP:         30,
-		MaxHP:      30,
-		Attack:     8,
-		Defense:    3,
-		XPReward:   25,
-		GoldReward: 15,
+		HP:         40,
+		MaxHP:      40,
+		Attack:     10,
+		Defense:    5,
+		XPReward:   35,
+		GoldReward: 20,
 		Initiative: rand.Intn(100),
 		PatternID:  5,
 	}
@@ -336,10 +339,10 @@ func NewNecromancer(x, y float32) Enemy {
 		var anim []rl.Texture2D
 		for i := 1; ; i++ {
 			texturePath := fmt.Sprintf("necrom/%s/%d-necrom_%s.png", dir, i, dir)
-			texture := rl.LoadTexture(texturePath)
-			if texture.ID == 0 {
+			if _, err := os.Stat(texturePath); err != nil {
 				break
 			}
+			texture := rl.LoadTexture(texturePath)
 			rl.SetTextureFilter(texture, rl.FilterPoint)
 			anim = append(anim, texture)
 		}
@@ -351,6 +354,7 @@ func NewNecromancer(x, y float32) Enemy {
 	animSort := load("sort")
 	animHeal := load("heal")
 	animFireball := load("fireball")
+	animDeath := load("death")
 
 	return Enemy{
 		Name:         "Nécromancer",
@@ -359,12 +363,12 @@ func NewNecromancer(x, y float32) Enemy {
 		Width:        32,
 		Height:       32,
 		Speed:        198.0,
-		HP:           30,
-		MaxHP:        30,
-		Attack:       8,
-		Defense:      3,
-		XPReward:     25,
-		GoldReward:   15,
+		HP:           40,
+		MaxHP:        40,
+		Attack:       10,
+		Defense:      5,
+		XPReward:     35,
+		GoldReward:   20,
 		FrameIndex:   0,
 		FrameTimer:   0,
 		FrameTime:    0.12,
@@ -377,6 +381,7 @@ func NewNecromancer(x, y float32) Enemy {
 		AnimSort:     animSort,
 		AnimHeal:     animHeal,
 		AnimFireball: animFireball,
+		AnimDeath:    animDeath,
 		CurrentAnim:  animIdle,
 		AnimState:    "idle",
 		AnimLoop:     true,
@@ -409,6 +414,12 @@ func (e *Enemy) SetAnimationState(state string) {
 			e.AnimLoop = false
 			e.AnimState = "fireball"
 		}
+	case "death":
+		if len(e.AnimDeath) > 0 {
+			e.CurrentAnim = e.AnimDeath
+			e.AnimLoop = false
+			e.AnimState = "death"
+		}
 	default:
 		if len(e.AnimIdle) > 0 {
 			e.CurrentAnim = e.AnimIdle
@@ -437,7 +448,11 @@ func (e *Enemy) UpdateAnimation(dt float32) {
 			if e.AnimLoop {
 				e.FrameIndex = 0
 			} else {
-				e.SetAnimationState("idle")
+				if e.AnimState == "death" {
+					e.FrameIndex = len(e.CurrentAnim) - 1
+				} else {
+					e.SetAnimationState("idle")
+				}
 			}
 		}
 	}

@@ -169,7 +169,7 @@ func (g *Game) DrawHUD() {
 	drawBar(18, 42, 140, 14, p.HP, p.MaxHP, rl.NewColor(80, 200, 100, 255), rl.NewColor(40, 80, 50, 255))
 	rl.DrawText(fmt.Sprintf("PV %d/%d", p.HP, p.MaxHP), 168, 44, 16, rl.RayWhite)
 
-	// Dessiner le TDR du dash - SOLUTION ULTIME
+	// Dessiner le TDR du dash
 	// Position fixe en haut de l'écran pour garantir la visibilité
 	tdrX := int32(ScreenWidth/2 - 20) // Centre horizontal
 	tdrY := int32(100)                // Position fixe en haut
@@ -207,7 +207,7 @@ func (g *Game) DrawHUD() {
 	}
 	rl.DrawText(fmt.Sprintf("Invasion ennemie dans %d:%02d", minutes, seconds), 650, 44, 16, timerColor)
 
-	rl.DrawText(fmt.Sprintf("Niv.%d  XP %d/%d", p.Level, p.XP, p.XPToNext), 920, 44, 16, rl.NewColor(200, 160, 255, 255))
+	rl.DrawText(fmt.Sprintf("wave-%02d  XP %d/%d", g.InvasionWave, p.XP, p.XPToNext), 920, 44, 16, rl.NewColor(200, 160, 255, 255))
 
 	rl.DrawRectangle(0, ScreenHeight-72, ScreenWidth, 72, rl.NewColor(8, 10, 18, 235))
 	rl.DrawLine(0, ScreenHeight-72, ScreenWidth, ScreenHeight-72, rl.NewColor(214, 208, 0, 180))
@@ -549,12 +549,14 @@ func (g *Game) DrawInventoryOverlay() {
 	drawInventorySlot(potionRect, "Potions", fmt.Sprintf("%d disponibles", potionCount), mouseX, mouseY)
 
 	rl.DrawText("Objets disponibles:", int32(gridRects[0].X), int32(gridRects[0].Y-28), 20, rl.NewColor(230, 220, 180, 255))
+	groups := aggregateInventory(g.Player.Inventory)
 	for i, slot := range gridRects {
 		itemName := "Vide"
 		itemKey := ""
 		itemIcon := rl.Texture2D{}
-		if i < len(g.Player.Inventory) {
-			itemKey = g.Player.Inventory[i]
+		subtitle := ""
+		if i < len(groups) {
+			itemKey = groups[i].Key
 			item, ok := entities.ItemsDB[itemKey]
 			if ok {
 				itemName = item.Name
@@ -562,8 +564,9 @@ func (g *Game) DrawInventoryOverlay() {
 			} else {
 				itemName = entities.FormatTitle(itemKey)
 			}
+			subtitle = fmt.Sprintf("x%d", groups[i].Count)
 		}
-		renderInventoryGridSlotWithFlash(slot, itemName, "", itemKey, itemIcon, mouseX, mouseY, i < len(g.Player.Inventory), false, g.isFlashingRed(i))
+		renderInventoryGridSlotWithFlash(slot, itemName, subtitle, itemKey, itemIcon, mouseX, mouseY, i < len(groups), false, i < len(groups) && g.isFlashingRed(groups[i].FirstIndex))
 	}
 
 	// Afficher le tooltip si le curseur est sur un objet équipé
@@ -574,8 +577,8 @@ func (g *Game) DrawInventoryOverlay() {
 	} else {
 		// Afficher le tooltip si le curseur est sur un objet dans l'inventaire
 		for i, slot := range gridRects {
-			if i < len(g.Player.Inventory) && mouseOverRect(slot, mouseX, mouseY) {
-				g.DrawItemTooltip(g.Player.Inventory[i], mouseX, mouseY)
+			if i < len(groups) && mouseOverRect(slot, mouseX, mouseY) {
+				g.DrawItemTooltip(groups[i].Key, mouseX, mouseY)
 				break
 			}
 		}
@@ -879,12 +882,13 @@ func (g *Game) DrawBattle() {
 
 	if w.Phase == systems.WavePhaseInCombat && w.Current != nil {
 		cs := w.Current
+		hasSpells := len(g.Player.Skills) > 0
 		mousePos := rl.GetMousePosition()
 		mouseX := int32(mousePos.X)
 		mouseY := int32(mousePos.Y)
 		if cs.SubMenu == "" {
-			buttons := getBattleActionRects()
-			labels := []string{"Attaque", "Sort", "Objet", "Fuir"}
+			buttons := getBattleActionRects(hasSpells)
+			labels := getBattleActionLabels(hasSpells)
 			for i, btn := range buttons {
 				hisOver := mouseOverRect(btn, mouseX, mouseY)
 				btnColor := rl.NewColor(42, 52, 78, 220)
@@ -911,10 +915,19 @@ func (g *Game) DrawBattle() {
 			}
 			rl.DrawText(title, int32(panelX+18), int32(panelY+22), 20, rl.NewColor(220, 220, 200, 255))
 			list := []string{}
+			groups := []inventoryGroup{}
 			if cs.SubMenu == "spells" {
 				list = g.Player.Skills
 			} else if cs.SubMenu == "items" {
-				list = g.Player.Inventory
+				groups = aggregateInventory(g.Player.Inventory)
+				list = make([]string, len(groups))
+				for i, group := range groups {
+					if item, ok := entities.ItemsDB[group.Key]; ok {
+						list[i] = fmt.Sprintf("%s x%d", item.Name, group.Count)
+					} else {
+						list[i] = fmt.Sprintf("%s x%d", entities.FormatTitle(group.Key), group.Count)
+					}
+				}
 			}
 			for i, entry := range list {
 				rect := rl.NewRectangle(panelX+16, panelY+40+float32(i)*42, 328, 36)
@@ -1075,7 +1088,7 @@ func (g *Game) drawCombatEnemy(enemy *entities.Enemy, centerX, centerY float32) 
 	if enemy == nil || len(enemy.CurrentAnim) == 0 {
 		return
 	}
-
+	enemy.UpdateAnimation(rl.GetFrameTime()) // pour update (a faire pour toutes les anims que l'ennemi fera ) car action non loop
 	currentSprite := enemy.CurrentAnim[enemy.FrameIndex%len(enemy.CurrentAnim)]
 	src := rl.NewRectangle(0, 0, float32(currentSprite.Width), float32(currentSprite.Height))
 	if enemy.FacingLeft {
@@ -1102,14 +1115,24 @@ func drawCombatPlayer(centerX, centerY float32) {
 	rl.DrawCircle(int32(centerX+20), int32(centerY-36), 10, rl.NewColor(90, 90, 100, 255))
 }
 
-func getBattleActionRects() []rl.Rectangle {
+func getBattleActionRects(hasSpells bool) []rl.Rectangle {
 	buttonWidth := float32(180)
 	buttonHeight := float32(44)
 	buttonY := float32(220)
-	return []rl.Rectangle{
-		{X: 220, Y: buttonY, Width: buttonWidth, Height: buttonHeight},
-		{X: 420, Y: buttonY, Width: buttonWidth, Height: buttonHeight},
-		{X: 620, Y: buttonY, Width: buttonWidth, Height: buttonHeight},
-		{X: 820, Y: buttonY, Width: buttonWidth, Height: buttonHeight},
+	count := 3
+	if hasSpells {
+		count = 4
 	}
+	rects := make([]rl.Rectangle, count)
+	for i := 0; i < count; i++ {
+		rects[i] = rl.Rectangle{X: 220 + float32(i)*200, Y: buttonY, Width: buttonWidth, Height: buttonHeight}
+	}
+	return rects
+}
+
+func getBattleActionLabels(hasSpells bool) []string {
+	if hasSpells {
+		return []string{"Attaque", "Sort", "Objet", "Fuir"}
+	}
+	return []string{"Attaque", "Objet", "Fuir"}
 }

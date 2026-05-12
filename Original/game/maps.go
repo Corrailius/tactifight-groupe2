@@ -2,12 +2,11 @@ package game
 
 import rl "github.com/gen2brain/raylib-go/raylib"
 
-// Limites cité / place centrale (utilisées aussi par draw.go pour le fond marbre)
-const (
-	greekCityX1 = 16
+const ( 
+	greekCityX1 = 16 
 	greekCityY1 = 24
 	greekCityX2 = 168
-	greekCityY2 = 148 // un peu plus d'espace au sud avant la mer (150)
+	greekCityY2 = 148 
 
 	greekPlazaX1 = 60
 	greekPlazaY1 = 18

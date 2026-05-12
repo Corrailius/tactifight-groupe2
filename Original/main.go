@@ -17,7 +17,7 @@ func main() {
 	for !rl.WindowShouldClose() {
 		dt := rl.GetFrameTime()
 		g.Update(dt)
-
+		
 		rl.BeginDrawing()
 		rl.ClearBackground(rl.Black)
 		g.Draw()

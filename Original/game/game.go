@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"math"
 	"math/rand"
 	"os"
@@ -132,6 +133,7 @@ type Game struct {
 	// Invasion timer
 	InvasionTimer   float32
 	InvasionSpawned bool
+	InvasionWave    int
 }
 
 func New() *Game {
@@ -148,6 +150,7 @@ func New() *Game {
 		Rng:             rng,
 		InvasionTimer:   30.0,
 		InvasionSpawned: false,
+		InvasionWave:    1,
 	}
 	g.Camera = rl.Camera2D{Zoom: 2.0}
 
@@ -223,6 +226,10 @@ func (g *Game) ResetPlayer(name, class string) {
 	g.Player.X = float32(92*TileSize + TileSize/2)
 	g.Player.Y = float32(44*TileSize + TileSize/2)
 	g.Player.World = g.CurrentMap.Name
+	g.InvasionWave = 1
+	g.InvasionTimer = 30.0
+	g.InvasionSpawned = false
+	g.Enemies = nil
 }
 
 func (g *Game) loadItemIcons() {
@@ -398,6 +405,18 @@ func (g *Game) updateWorld(dt float32) {
 			g.SpawnInvasionEnemies()
 			g.InvasionSpawned = true
 		}
+	} else if g.aliveEnemiesCount() == 0 {
+		// Tous les ennemis vivants de la vague ont été éliminés : passer à la vague suivante
+		g.InvasionWave++
+		g.InvasionSpawned = false
+		g.InvasionTimer = 60.0
+		g.Player.MaxHP += 25
+		g.Player.HP += 25
+		if g.Player.HP > g.Player.MaxHP {
+			g.Player.HP = g.Player.MaxHP
+		}
+		g.BottomMessage = fmt.Sprintf("Wave-%02d arrive dans 60s ! +25 PV", g.InvasionWave)
+		g.Enemies = nil
 	}
 
 	// Toggle de la map - doit être exécuté AVANT tout return
@@ -545,6 +564,26 @@ func (g *Game) updateWorld(dt float32) {
 	g.centerCamera()
 }
 
+type inventoryGroup struct {
+	Key        string
+	Count      int
+	FirstIndex int
+}
+
+func aggregateInventory(inventory []string) []inventoryGroup {
+	groups := make([]inventoryGroup, 0, len(inventory))
+	indexByKey := map[string]int{}
+	for i, key := range inventory {
+		if idx, ok := indexByKey[key]; ok {
+			groups[idx].Count++
+		} else {
+			indexByKey[key] = len(groups)
+			groups = append(groups, inventoryGroup{Key: key, Count: 1, FirstIndex: i})
+		}
+	}
+	return groups
+}
+
 func (g *Game) updateInventory() {
 	// Mettre à jour l'animation de clignotement
 	g.updateFlashAnimation(rl.GetFrameTime())
@@ -553,6 +592,8 @@ func (g *Game) updateInventory() {
 		g.Mode = ModeWorld
 		return
 	}
+
+	groups := aggregateInventory(g.Player.Inventory)
 
 	if rl.IsMouseButtonPressed(rl.MouseLeftButton) {
 		mouseX, mouseY := rl.GetMouseX(), rl.GetMouseY()
@@ -566,15 +607,15 @@ func (g *Game) updateInventory() {
 			return
 		}
 		for i, slot := range gridRects {
-			if mouseOverRect(slot, mouseX, mouseY) && i < len(g.Player.Inventory) {
-				message := systems.UseItemOutOfCombat(&g.Player, i)
+			if mouseOverRect(slot, mouseX, mouseY) && i < len(groups) {
+				message := systems.UseItemOutOfCombat(&g.Player, groups[i].FirstIndex)
 				g.BottomMessage = message
 
 				// Vérifier si le message indique une consommation refusée
 				if strings.Contains(message, "ne peut pas être consommée") ||
 					strings.Contains(message, "PV au maximum") ||
 					strings.Contains(message, "Mana au maximum") {
-					g.flashItemBorderRed(i)
+					g.flashItemBorderRed(groups[i].FirstIndex)
 				}
 				return
 			}
@@ -584,13 +625,13 @@ func (g *Game) updateInventory() {
 	if rl.IsKeyPressed(rl.KeyUp) && g.MenuIndex > 0 {
 		g.MenuIndex--
 	}
-	if rl.IsKeyPressed(rl.KeyDown) && g.MenuIndex < len(g.Player.Inventory)-1 {
+	if rl.IsKeyPressed(rl.KeyDown) && g.MenuIndex < len(groups)-1 {
 		g.MenuIndex++
 	}
-	if rl.IsKeyPressed(rl.KeyEnter) && len(g.Player.Inventory) > 0 {
-		msg := systems.UseItemOutOfCombat(&g.Player, g.MenuIndex)
+	if rl.IsKeyPressed(rl.KeyEnter) && len(groups) > 0 {
+		msg := systems.UseItemOutOfCombat(&g.Player, groups[g.MenuIndex].FirstIndex)
 		g.BottomMessage = msg
-		if g.MenuIndex >= len(g.Player.Inventory) && g.MenuIndex > 0 {
+		if g.MenuIndex >= len(groups) && g.MenuIndex > 0 {
 			g.MenuIndex--
 		}
 	}
@@ -746,6 +787,9 @@ func (g *Game) updateBattle(dt float32) {
 		g.Mode = ModeWorld
 		return
 	}
+	if g.Combat.Current != nil {
+		g.syncCombatEnemyState()
+	}
 
 	// Propagate wave / combat phase
 	g.Combat.Tick(g.Player.Etage)
@@ -753,9 +797,15 @@ func (g *Game) updateBattle(dt float32) {
 	switch g.Combat.Phase {
 	case systems.WavePhaseDefeat:
 		g.Mode = ModeWorld
-		g.BottomMessage = "💀 Défaite ! Vous avez été ressuscité."
+		g.BottomMessage = "💀 Défaite ! Vous revenez à la wave-01 avec 100 PV."
 		g.Combat = nil
 		g.ActiveEnemy = nil
+		g.Player.MaxHP = 100
+		g.Player.HP = 100
+		g.InvasionWave = 1
+		g.InvasionTimer = 30.0
+		g.InvasionSpawned = false
+		g.Enemies = nil
 
 	case systems.WavePhaseFled:
 		g.Mode = ModeWorld
@@ -764,6 +814,13 @@ func (g *Game) updateBattle(dt float32) {
 		g.ActiveEnemy = nil
 
 	case systems.WavePhaseAllDone:
+		if g.Combat.TotalWaves == 1 {
+			g.Mode = ModeWorld
+			g.BottomMessage = "Combat terminé !"
+			g.Combat = nil
+			g.ActiveEnemy = nil
+			return
+		}
 		if rl.IsKeyPressed(rl.KeyEnter) || rl.IsKeyPressed(rl.KeySpace) {
 			g.Mode = ModeWorld
 			g.BottomMessage = "Combat terminé !"
@@ -791,11 +848,20 @@ func (g *Game) updateBattle(dt float32) {
 		// Sub-menu navigation
 		if cs.SubMenu != "" {
 			var list []string
+			groups := []inventoryGroup{}
 			switch cs.SubMenu {
 			case "spells":
 				list = g.Player.Skills
 			case "items":
-				list = g.Player.Inventory
+				groups = aggregateInventory(g.Player.Inventory)
+				list = make([]string, len(groups))
+				for i, group := range groups {
+					if item, ok := entities.ItemsDB[group.Key]; ok {
+						list[i] = fmt.Sprintf("%s x%d", item.Name, group.Count)
+					} else {
+						list[i] = fmt.Sprintf("%s x%d", entities.FormatTitle(group.Key), group.Count)
+					}
+				}
 			}
 			if rl.IsKeyPressed(rl.KeyUp) && g.MenuIndex > 0 {
 				g.MenuIndex--
@@ -808,15 +874,12 @@ func (g *Game) updateBattle(dt float32) {
 				case "spells":
 					cs.PlayerCastSpell(g.MenuIndex)
 					if g.ActiveEnemy != nil {
-						spellIndex := g.MenuIndex
-						if spellIndex >= 0 && spellIndex < len(g.Player.Skills) {
-							if spell, ok := entities.SpellDB[g.Player.Skills[spellIndex]]; ok && spell.Effect == "damage" {
-								g.ActiveEnemy.SetAnimationState("damaged")
-							}
-						}
+						g.ActiveEnemy.SetAnimationState("damaged")
 					}
 				case "items":
-					cs.PlayerUseItem(g.MenuIndex)
+					if g.MenuIndex < len(groups) {
+						cs.PlayerUseItem(groups[g.MenuIndex].FirstIndex)
+					}
 				}
 				g.MenuIndex = 0
 			}
@@ -830,61 +893,58 @@ func (g *Game) updateBattle(dt float32) {
 		mousePos := rl.GetMousePosition()
 		mouseX := int32(mousePos.X)
 		mouseY := int32(mousePos.Y)
+		hasSpells := len(g.Player.Skills) > 0
 		if rl.IsMouseButtonPressed(rl.MouseLeftButton) {
 			if cs.SubMenu == "" {
-				buttons := getBattleActionRects()
+				buttons := getBattleActionRects(hasSpells)
+				itemButtonIndex := 1
+				fleeButtonIndex := 2
+				if hasSpells {
+					itemButtonIndex = 2
+					fleeButtonIndex = 3
+				}
 				if mouseOverRect(buttons[0], mouseX, mouseY) {
 					cs.PlayerAttack()
 					if g.ActiveEnemy != nil {
-						if cs.Enemy.LastAction != "" {
-							g.ActiveEnemy.SetAnimationState(cs.Enemy.LastAction)
-						} else {
-							g.ActiveEnemy.SetAnimationState("damaged")
-						}
+						g.ActiveEnemy.SetAnimationState("damaged")
 					}
-				} else if mouseOverRect(buttons[1], mouseX, mouseY) {
-					if len(g.Player.Skills) > 0 {
-						cs.SubMenu = "spells"
-						g.MenuIndex = 0
-					} else {
-						cs.AddLog("Aucun sort connu.")
-					}
-				} else if mouseOverRect(buttons[2], mouseX, mouseY) {
+				} else if hasSpells && mouseOverRect(buttons[1], mouseX, mouseY) {
+					cs.SubMenu = "spells"
+					g.MenuIndex = 0
+				} else if mouseOverRect(buttons[itemButtonIndex], mouseX, mouseY) {
 					if len(g.Player.Inventory) > 0 {
 						cs.SubMenu = "items"
 						g.MenuIndex = 0
 					} else {
 						cs.AddLog("Inventaire vide.")
 					}
-				} else if mouseOverRect(buttons[3], mouseX, mouseY) {
+				} else if mouseOverRect(buttons[fleeButtonIndex], mouseX, mouseY) {
 					cs.PlayerFlee()
 				}
 			} else {
-				var list []string
 				if cs.SubMenu == "spells" {
-					list = g.Player.Skills
-				} else if cs.SubMenu == "items" {
-					list = g.Player.Inventory
-				}
-				for i := range list {
-					rect := rl.Rectangle{X: 180, Y: 320 + float32(i)*42, Width: 328, Height: 36}
-					if mouseOverRect(rect, mouseX, mouseY) {
-						switch cs.SubMenu {
-						case "spells":
+					for i := range g.Player.Skills {
+						rect := rl.Rectangle{X: 180, Y: 320 + float32(i)*42, Width: 328, Height: 36}
+						if mouseOverRect(rect, mouseX, mouseY) {
 							cs.PlayerCastSpell(i)
 							if g.ActiveEnemy != nil {
-								if spellIndex := i; spellIndex >= 0 && spellIndex < len(g.Player.Skills) {
-									if spell, ok := entities.SpellDB[g.Player.Skills[spellIndex]]; ok && spell.Effect == "damage" {
-										g.ActiveEnemy.SetAnimationState("damaged")
-									}
-								}
+								g.ActiveEnemy.SetAnimationState("damaged")
 							}
-						case "items":
-							cs.PlayerUseItem(i)
+							cs.SubMenu = ""
+							g.MenuIndex = 0
+							break
 						}
-						cs.SubMenu = ""
-						g.MenuIndex = 0
-						break
+					}
+				} else if cs.SubMenu == "items" {
+					groups := aggregateInventory(g.Player.Inventory)
+					for i := range groups {
+						rect := rl.Rectangle{X: 180, Y: 320 + float32(i)*42, Width: 328, Height: 36}
+						if mouseOverRect(rect, mouseX, mouseY) {
+							cs.PlayerUseItem(groups[i].FirstIndex)
+							cs.SubMenu = ""
+							g.MenuIndex = 0
+							break
+						}
 					}
 				}
 			}
@@ -893,19 +953,7 @@ func (g *Game) updateBattle(dt float32) {
 		if rl.IsKeyPressed(rl.KeyZ) {
 			cs.PlayerAttack()
 			if g.ActiveEnemy != nil {
-				if cs.Enemy.LastAction != "" {
-					g.ActiveEnemy.SetAnimationState(cs.Enemy.LastAction)
-				} else {
-					g.ActiveEnemy.SetAnimationState("damaged")
-				}
-			}
-		}
-		if rl.IsKeyPressed(rl.KeyE) {
-			if len(g.Player.Skills) > 0 {
-				cs.SubMenu = "spells"
-				g.MenuIndex = 0
-			} else {
-				cs.AddLog("Aucun sort connu.")
+				g.ActiveEnemy.SetAnimationState("damaged")
 			}
 		}
 		if rl.IsKeyPressed(rl.KeyR) {
@@ -918,6 +966,31 @@ func (g *Game) updateBattle(dt float32) {
 		}
 		if rl.IsKeyPressed(rl.KeyF) {
 			cs.PlayerFlee()
+		}
+	}
+}
+
+func (g *Game) aliveEnemiesCount() int {
+	count := 0
+	for i := range g.Enemies {
+		if !g.Enemies[i].IsDead {
+			count++
+		}
+	}
+	return count
+}
+
+func (g *Game) syncCombatEnemyState() {
+	if g.ActiveEnemy == nil || g.Combat == nil || g.Combat.Current == nil {
+		return
+	}
+	cs := g.Combat.Current
+	g.ActiveEnemy.HP = cs.Enemy.HP
+	g.ActiveEnemy.MaxHP = cs.Enemy.MaxHP
+	if cs.Enemy.IsDead() {
+		g.ActiveEnemy.IsDead = true
+		if g.ActiveEnemy.AnimState != "death" {
+			g.ActiveEnemy.SetAnimationState("death")
 		}
 	}
 }
@@ -1238,7 +1311,7 @@ func (g *Game) SpawnEnemies() {
 	}
 }
 
-// SpawnInvasionEnemies spawns 5 necromancers randomly outside the city
+// SpawnInvasionEnemies spawns the current wave of necromancers randomly outside the city
 func (g *Game) SpawnInvasionEnemies() {
 	if g.CurrentMap == nil {
 		return
@@ -1262,8 +1335,11 @@ func (g *Game) SpawnInvasionEnemies() {
 		}
 	}
 
-	// Générer exactement 5 ennemis
-	enemyCount := 5
+	// Générer le nombre d'ennemis de la vague actuelle
+	enemyCount := 5 + (g.InvasionWave-1)*2
+	if enemyCount < 5 {
+		enemyCount = 5
+	}
 
 	for i := 0; i < enemyCount && len(validPositions) > 0; i++ {
 		// Choisir une position aléatoire
