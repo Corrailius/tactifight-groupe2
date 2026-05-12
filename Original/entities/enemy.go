@@ -10,7 +10,7 @@ import (
 )
 
 // Variables globales pour les sprites du nécrom (chargement unique)
-var NecromancerSprites []rl.Texture2D
+var NecromancerSprites []rl.Texture2D 
 var NecromancerSpritesLoaded bool = false
 
 type Enemy struct {
@@ -302,11 +302,11 @@ func patternNecromancer(mob *Monster, c *Character, rng *rand.Rand) string {
 		}
 		c.FireballBurnTurns = 3
 		mob.LastAction = "fireball"
-		return fmt.Sprintf("🔥 %s lance Boule de Feu ! %d dégâts + brûlure (5 PV/tour). (%d/%d PV)", mob.Name, dmg, c.HP, c.MaxHP)
+		return fmt.Sprintf("🔥 %s lance Boule de Feu ! %d dégâts + brûlure (10 PV/tour). (%d/%d PV)", mob.Name, dmg, c.HP, c.MaxHP)
 	}
 
 	if roll < 95 {
-		dmg := 20
+		dmg := 15
 		c.HP -= dmg
 		if c.HP < 0 {
 			c.HP = 0
@@ -413,6 +413,12 @@ func (e *Enemy) SetAnimationState(state string) {
 			e.CurrentAnim = e.AnimFireball
 			e.AnimLoop = false
 			e.AnimState = "fireball"
+		}
+	case "immobile":
+		if len(e.AnimIdle) > 0 {
+			e.CurrentAnim = e.AnimIdle
+			e.AnimLoop = true
+			e.AnimState = "idle"
 		}
 	case "death":
 		if len(e.AnimDeath) > 0 {

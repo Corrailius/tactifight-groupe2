@@ -863,7 +863,7 @@ func (g *Game) DrawBattle() {
 	rl.DrawText(fmt.Sprintf("Mana %d/%d", g.Player.Mana, g.Player.MaxMana), playerPanelX+24, playerPanelY+336, 18, rl.RayWhite)
 
 	// Enemy side
-	if w.Phase == systems.WavePhaseInCombat && w.Current != nil {
+	if w.Current != nil {
 		cs := w.Current
 		if g.ActiveEnemy != nil {
 			g.drawCombatEnemy(g.ActiveEnemy, enemyCenterX, enemyCenterY)
@@ -1088,7 +1088,6 @@ func (g *Game) drawCombatEnemy(enemy *entities.Enemy, centerX, centerY float32) 
 	if enemy == nil || len(enemy.CurrentAnim) == 0 {
 		return
 	}
-	enemy.UpdateAnimation(rl.GetFrameTime()) // pour update (a faire pour toutes les anims que l'ennemi fera ) car action non loop
 	currentSprite := enemy.CurrentAnim[enemy.FrameIndex%len(enemy.CurrentAnim)]
 	src := rl.NewRectangle(0, 0, float32(currentSprite.Width), float32(currentSprite.Height))
 	if enemy.FacingLeft {

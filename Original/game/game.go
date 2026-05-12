@@ -814,16 +814,9 @@ func (g *Game) updateBattle(dt float32) {
 		g.ActiveEnemy = nil
 
 	case systems.WavePhaseAllDone:
-		if g.Combat.TotalWaves == 1 {
-			g.Mode = ModeWorld
-			g.BottomMessage = "Combat terminé !"
-			g.Combat = nil
-			g.ActiveEnemy = nil
-			return
-		}
+		g.BottomMessage = "Combat terminé !"
 		if rl.IsKeyPressed(rl.KeyEnter) || rl.IsKeyPressed(rl.KeySpace) {
 			g.Mode = ModeWorld
-			g.BottomMessage = "Combat terminé !"
 			g.Combat = nil
 			g.ActiveEnemy = nil
 		}
@@ -874,8 +867,13 @@ func (g *Game) updateBattle(dt float32) {
 				case "spells":
 					cs.PlayerCastSpell(g.MenuIndex)
 					if g.ActiveEnemy != nil {
-						g.ActiveEnemy.SetAnimationState("damaged")
+						if cs.Enemy.IsDead() {
+							g.ActiveEnemy.SetAnimationState("death")
+						} else {
+							g.ActiveEnemy.SetAnimationState("damaged")
+						}
 					}
+					g.syncCombatEnemyState()
 				case "items":
 					if g.MenuIndex < len(groups) {
 						cs.PlayerUseItem(groups[g.MenuIndex].FirstIndex)
@@ -906,8 +904,13 @@ func (g *Game) updateBattle(dt float32) {
 				if mouseOverRect(buttons[0], mouseX, mouseY) {
 					cs.PlayerAttack()
 					if g.ActiveEnemy != nil {
-						g.ActiveEnemy.SetAnimationState("damaged")
+						if cs.Enemy.IsDead() {
+							g.ActiveEnemy.SetAnimationState("death")
+						} else {
+							g.ActiveEnemy.SetAnimationState("damaged")
+						}
 					}
+					g.syncCombatEnemyState()
 				} else if hasSpells && mouseOverRect(buttons[1], mouseX, mouseY) {
 					cs.SubMenu = "spells"
 					g.MenuIndex = 0
@@ -928,10 +931,15 @@ func (g *Game) updateBattle(dt float32) {
 						if mouseOverRect(rect, mouseX, mouseY) {
 							cs.PlayerCastSpell(i)
 							if g.ActiveEnemy != nil {
-								g.ActiveEnemy.SetAnimationState("damaged")
+								if cs.Enemy.IsDead() {
+									g.ActiveEnemy.SetAnimationState("death")
+								} else {
+									g.ActiveEnemy.SetAnimationState("damaged")
+								}
 							}
-							cs.SubMenu = ""
-							g.MenuIndex = 0
+								g.syncCombatEnemyState()
+								cs.SubMenu = ""
+								g.MenuIndex = 0
 							break
 						}
 					}
@@ -953,8 +961,13 @@ func (g *Game) updateBattle(dt float32) {
 		if rl.IsKeyPressed(rl.KeyZ) {
 			cs.PlayerAttack()
 			if g.ActiveEnemy != nil {
-				g.ActiveEnemy.SetAnimationState("damaged")
+				if cs.Enemy.IsDead() {
+					g.ActiveEnemy.SetAnimationState("death")
+				} else {
+					g.ActiveEnemy.SetAnimationState("damaged")
+				}
 			}
+			g.syncCombatEnemyState()
 		}
 		if rl.IsKeyPressed(rl.KeyR) {
 			if len(g.Player.Inventory) > 0 {
@@ -992,6 +1005,23 @@ func (g *Game) syncCombatEnemyState() {
 		if g.ActiveEnemy.AnimState != "death" {
 			g.ActiveEnemy.SetAnimationState("death")
 		}
+		return
+	}
+
+	if cs.Enemy.LastAction != "" {
+		switch cs.Enemy.LastAction {
+		case "damaged":
+			g.ActiveEnemy.SetAnimationState("damaged")
+		case "fireball":
+			g.ActiveEnemy.SetAnimationState("fireball")
+		case "heal":
+			g.ActiveEnemy.SetAnimationState("heal")
+		case "sort":
+			g.ActiveEnemy.SetAnimationState("sort")
+		case "death":
+			g.ActiveEnemy.SetAnimationState("death")
+		}
+		cs.Enemy.LastAction = ""
 	}
 }
 

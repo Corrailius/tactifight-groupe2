@@ -67,6 +67,7 @@ func (cs *CombatState) PlayerAttack() {
 	if cs.Enemy.HP < 0 {
 		cs.Enemy.HP = 0
 	}
+	cs.Enemy.LastAction = "damaged"
 	cs.addLog(fmt.Sprintf("⚔️  %s inflige %d dégâts à %s.", cs.Player.Name, dmg, cs.Enemy.Name))
 	cs.checkEnemyDead()
 	if cs.Phase == PhasePlayerTurn {
@@ -95,6 +96,7 @@ func (cs *CombatState) PlayerCastSpell(spellIndex int) {
 		if cs.Enemy.HP < 0 {
 			cs.Enemy.HP = 0
 		}
+		cs.Enemy.LastAction = "damaged"
 		cs.addLog(fmt.Sprintf("🔥 %s → %d dégâts à %s !", spell.Name, spell.Damage, cs.Enemy.Name))
 		if spell.Name == "Boule de feu" {
 			cs.Enemy.FireballBurnTurns += 3
@@ -201,6 +203,7 @@ func (cs *CombatState) endPlayerTurn() {
 		cs.Enemy.FireballBurnTurns--
 		cs.addLog(fmt.Sprintf("🔥 %s subit %d dégâts de brûlure ! (%d tours restants)", cs.Enemy.Name, burnDmg, cs.Enemy.FireballBurnTurns))
 		if cs.Enemy.IsDead() {
+			cs.Enemy.LastAction = "death"
 			cs.Phase = PhaseVictory
 			cs.addLog(fmt.Sprintf("🏆 %s est réduit en cendres !", cs.Enemy.Name))
 			cs.checkEnemyDead()
@@ -237,6 +240,7 @@ func (cs *CombatState) checkEnemyDead() {
 	if !cs.Enemy.IsDead() {
 		return
 	}
+	cs.Enemy.LastAction = "death"
 	cs.Phase = PhaseVictory
 
 	msgs := cs.Player.GainXP(cs.Enemy.XPReward)

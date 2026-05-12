@@ -95,7 +95,7 @@ func NewCharacter(name, class string) Character {
 		Inventory:         []string{"coin", "potion de santé", "potion de santé", "potion de santé"},
 		InventoryCapacity: 10,
 		Equipment:         Equipment{},
-		Skills:            []string{},
+		Skills:            []string{"Boule de feu"},
 		WeaponLevel:       1,
 		ArmorLevel:        1,
 		W:                 20,
@@ -313,19 +313,19 @@ func (c *Character) ApplyPoison() string {
 		c.HP = 0
 	}
 	c.PoisonTurns--
-	return fmt.Sprintf("☠️ %s souffre du poison ! (%d/%d PV)", c.Name, c.HP, c.MaxHP)
+	return fmt.Sprintf(" %s souffre du poison ! (%d/%d PV)", c.Name, c.HP, c.MaxHP)
 }
 
 func (c *Character) ApplyFireballBurn() string {
 	if c.FireballBurnTurns <= 0 {
 		return ""
 	}
-	c.HP -= 5
+	c.HP -= 10
 	if c.HP < 0 {
 		c.HP = 0
 	}
 	c.FireballBurnTurns--
-	return fmt.Sprintf("🔥 %s subit la brûlure de feu ! (%d/%d PV)", c.Name, c.HP, c.MaxHP)
+	return fmt.Sprintf(" %s subit la brûlure de feu ! (%d/%d PV)", c.Name, c.HP, c.MaxHP)
 }
 
 func ContainsStr(slice []string, s string) bool {
