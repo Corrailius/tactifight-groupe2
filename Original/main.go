@@ -7,7 +7,7 @@ import (
 )
 
 func main() {
-	rl.InitWindow(game.ScreenWidth, game.ScreenHeight, "Tactifight — Les Sables Cosmiques")
+	rl.InitWindow(game.ScreenWidth, game.ScreenHeight, "Tactifight — La Chute des Démocraties")
 	rl.SetExitKey(0)
 	defer rl.CloseWindow()
 	rl.SetTargetFPS(60)

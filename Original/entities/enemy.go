@@ -2,8 +2,41 @@ package entities
 
 import (
 	"fmt"
+	"math"
 	"math/rand"
+
+	rl "github.com/gen2brain/raylib-go/raylib"
 )
+
+// Variables globales pour les sprites du nécrom (chargement unique)
+var NecromancerSprites []rl.Texture2D
+var NecromancerSpritesLoaded bool = false
+
+type Enemy struct {
+	Name                 string
+	X, Y                 float32
+	Width, Height        float32
+	Speed                float32
+	HP, MaxHP            int
+	Attack, Defense      int
+	XPReward, GoldReward int
+	FrameIndex           int
+	FrameTimer           float32
+	FrameTime            float32
+	Texture              rl.Texture2D
+	FacingLeft           bool
+	IsDead               bool
+	Scale                float32        // Pour agrandir le nécrom
+	AnimMove             []rl.Texture2D // 8 frames de déplacement
+	AnimIdle             []rl.Texture2D
+	AnimDamaged          []rl.Texture2D
+	AnimSort             []rl.Texture2D
+	AnimHeal             []rl.Texture2D
+	AnimFireball         []rl.Texture2D
+	CurrentAnim          []rl.Texture2D
+	AnimState            string
+	AnimLoop             bool
+}
 
 type Monster struct {
 	Name        string
@@ -16,6 +49,7 @@ type Monster struct {
 	Initiative  int
 	PoisonTurns int
 	PatternID   int
+	LastAction  string
 }
 
 func (m *Monster) IsDead() bool { return m.HP <= 0 }
@@ -124,6 +158,8 @@ func EnemyTurn(mob *Monster, c *Character, turn int, rng *rand.Rand) []string {
 		action = patternGarde(mob, c, rng)
 	case 4:
 		action = patternBrigite(mob, c, rng)
+	case 5:
+		action = patternNecromancer(mob, c, rng)
 	default:
 		action = basicAttack(mob, c, rng)
 	}
@@ -240,6 +276,209 @@ func patternBrigite(mob *Monster, c *Character, rng *rand.Rand) string {
 		}
 	}
 	return basicAttack(mob, c, rng)
+}
+
+func patternNecromancer(mob *Monster, c *Character, rng *rand.Rand) string {
+	roll := rng.Intn(100)
+
+	if mob.HP <= mob.MaxHP*2/3 && roll < 40 {
+		heal := 25
+		mob.HP += heal
+		if mob.HP > mob.MaxHP {
+			mob.HP = mob.MaxHP
+		}
+		mob.LastAction = "heal"
+		return fmt.Sprintf("✨ %s utilise Soin Nécrotique ! +%d PV (%d/%d)", mob.Name, heal, mob.HP, mob.MaxHP)
+	}
+
+	if roll < 65 {
+		dmg := 20
+		c.HP -= dmg
+		if c.HP < 0 {
+			c.HP = 0
+		}
+		c.FireballBurnTurns = 3
+		mob.LastAction = "fireball"
+		return fmt.Sprintf("🔥 %s lance Boule de Feu ! %d dégâts + brûlure (5 PV/tour). (%d/%d PV)", mob.Name, dmg, c.HP, c.MaxHP)
+	}
+
+	if roll < 95 {
+		dmg := 20
+		c.HP -= dmg
+		if c.HP < 0 {
+			c.HP = 0
+		}
+		mob.LastAction = "sort"
+		return fmt.Sprintf("⚡ %s lance une attaque mystique ! %d dégâts. (%d/%d PV)", mob.Name, dmg, c.HP, c.MaxHP)
+	}
+
+	mob.LastAction = "sort"
+	return basicAttack(mob, c, rng)
+}
+
+func NewNecromancerMonster() Monster {
+	return Monster{
+		Name:       "Nécromancer",
+		HP:         30,
+		MaxHP:      30,
+		Attack:     8,
+		Defense:    3,
+		XPReward:   25,
+		GoldReward: 15,
+		Initiative: rand.Intn(100),
+		PatternID:  5,
+	}
+}
+
+func NewNecromancer(x, y float32) Enemy {
+	// Charger les frames de chaque animation du nécrom
+	load := func(dir string) []rl.Texture2D {
+		var anim []rl.Texture2D
+		for i := 1; ; i++ {
+			texturePath := fmt.Sprintf("necrom/%s/%d-necrom_%s.png", dir, i, dir)
+			texture := rl.LoadTexture(texturePath)
+			if texture.ID == 0 {
+				break
+			}
+			rl.SetTextureFilter(texture, rl.FilterPoint)
+			anim = append(anim, texture)
+		}
+		return anim
+	}
+
+	animIdle := load("immobile")
+	animDamaged := load("damaged")
+	animSort := load("sort")
+	animHeal := load("heal")
+	animFireball := load("fireball")
+
+	return Enemy{
+		Name:         "Nécromancer",
+		X:            x,
+		Y:            y,
+		Width:        32,
+		Height:       32,
+		Speed:        198.0,
+		HP:           30,
+		MaxHP:        30,
+		Attack:       8,
+		Defense:      3,
+		XPReward:     25,
+		GoldReward:   15,
+		FrameIndex:   0,
+		FrameTimer:   0,
+		FrameTime:    0.12,
+		FacingLeft:   false,
+		IsDead:       false,
+		Scale:        1.8,
+		AnimMove:     animIdle,
+		AnimIdle:     animIdle,
+		AnimDamaged:  animDamaged,
+		AnimSort:     animSort,
+		AnimHeal:     animHeal,
+		AnimFireball: animFireball,
+		CurrentAnim:  animIdle,
+		AnimState:    "idle",
+		AnimLoop:     true,
+	}
+}
+
+func (e *Enemy) SetAnimationState(state string) {
+	switch state {
+	case "damaged":
+		if len(e.AnimDamaged) > 0 {
+			e.CurrentAnim = e.AnimDamaged
+			e.AnimLoop = false
+			e.AnimState = "damaged"
+		}
+	case "sort":
+		if len(e.AnimSort) > 0 {
+			e.CurrentAnim = e.AnimSort
+			e.AnimLoop = false
+			e.AnimState = "sort"
+		}
+	case "heal":
+		if len(e.AnimHeal) > 0 {
+			e.CurrentAnim = e.AnimHeal
+			e.AnimLoop = false
+			e.AnimState = "heal"
+		}
+	case "fireball":
+		if len(e.AnimFireball) > 0 {
+			e.CurrentAnim = e.AnimFireball
+			e.AnimLoop = false
+			e.AnimState = "fireball"
+		}
+	default:
+		if len(e.AnimIdle) > 0 {
+			e.CurrentAnim = e.AnimIdle
+			e.AnimLoop = true
+			e.AnimState = "idle"
+		}
+	}
+	e.FrameIndex = 0
+	e.FrameTimer = 0
+}
+
+// UpdateAnimation met à jour l'animation de l'ennemi
+func (e *Enemy) UpdateAnimation(dt float32) {
+	if e.CurrentAnim == nil || len(e.CurrentAnim) == 0 {
+		e.CurrentAnim = e.AnimIdle
+	}
+	if len(e.CurrentAnim) == 0 {
+		return
+	}
+
+	e.FrameTimer += dt
+	if e.FrameTimer >= e.FrameTime {
+		e.FrameTimer -= e.FrameTime
+		e.FrameIndex++
+		if e.FrameIndex >= len(e.CurrentAnim) {
+			if e.AnimLoop {
+				e.FrameIndex = 0
+			} else {
+				e.SetAnimationState("idle")
+			}
+		}
+	}
+}
+
+// MoveTowardsPlayer déplace l'ennemi vers le joueur
+func (e *Enemy) MoveTowardsPlayer(playerX, playerY float32, dt float32) {
+	dx := playerX - e.X
+	dy := playerY - e.Y
+	distance := float32(math.Sqrt(float64(dx*dx + dy*dy)))
+
+	if distance > 0.1 { // Éviter la division par zéro
+		// Normaliser le vecteur et appliquer la vitesse
+		e.X += (dx / distance) * e.Speed * dt
+		e.Y += (dy / distance) * e.Speed * dt
+
+		// Mettre à jour la direction du flip
+		e.FacingLeft = dx < 0
+	}
+}
+
+// CheckPlayerCollision vérifie si l'ennemi touche le joueur
+func (e *Enemy) CheckPlayerCollision(playerX, playerY, playerWidth, playerHeight float32) bool {
+	return e.X < playerX+playerWidth &&
+		e.X+e.Width > playerX &&
+		e.Y < playerY+playerHeight &&
+		e.Y+e.Height > playerY
+}
+
+func (e *Enemy) ToMonster() Monster {
+	return Monster{
+		Name:       e.Name,
+		HP:         e.HP,
+		MaxHP:      e.MaxHP,
+		Attack:     e.Attack,
+		Defense:    e.Defense,
+		XPReward:   e.XPReward,
+		GoldReward: e.GoldReward,
+		Initiative: rand.Intn(100),
+		PatternID:  5,
+	}
 }
 
 func maxInt(a, b int) int {

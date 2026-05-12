@@ -4,7 +4,17 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+
+	rl "github.com/gen2brain/raylib-go/raylib"
 )
+
+type LightningParticle struct {
+	Pos   rl.Vector2
+	Vel   rl.Vector2
+	Life  float32
+	Size  float32
+	Color rl.Color
+}
 
 type Equipment struct {
 	Head   string
@@ -39,7 +49,24 @@ type Character struct {
 	Equipment         Equipment
 	Skills            []string
 
-	PoisonTurns int
+	PoisonTurns       int
+	FireballBurnTurns int
+
+	// Dash system
+	DashCooldown float32
+	DashTimer    float32
+	CanDash      bool
+
+	// Dash effect system
+	DashEffectTimer    float32
+	DashEffectDuration float32
+
+	// Dash trail system
+	DashTrail      []rl.Vector2
+	DashTrailTimer float32
+
+	// Lightning particles system
+	LightningParticles []LightningParticle
 
 	X       float32
 	Y       float32
@@ -74,6 +101,22 @@ func NewCharacter(name, class string) Character {
 		W:                 20,
 		H:                 20,
 		FacingY:           1,
+
+		// Dash system initialization
+		DashCooldown: 5.0,
+		DashTimer:    0,
+		CanDash:      true,
+
+		// Dash effect system initialization
+		DashEffectDuration: 0.15,
+		DashEffectTimer:    0,
+
+		// Dash trail system initialization
+		DashTrail:      make([]rl.Vector2, 0),
+		DashTrailTimer: 0,
+
+		// Lightning particles system initialization
+		LightningParticles: make([]LightningParticle, 0),
 	}
 	c.ApplyClassStats()
 	c.HP = c.MaxHP
@@ -271,6 +314,18 @@ func (c *Character) ApplyPoison() string {
 	}
 	c.PoisonTurns--
 	return fmt.Sprintf("☠️ %s souffre du poison ! (%d/%d PV)", c.Name, c.HP, c.MaxHP)
+}
+
+func (c *Character) ApplyFireballBurn() string {
+	if c.FireballBurnTurns <= 0 {
+		return ""
+	}
+	c.HP -= 5
+	if c.HP < 0 {
+		c.HP = 0
+	}
+	c.FireballBurnTurns--
+	return fmt.Sprintf("🔥 %s subit la brûlure de feu ! (%d/%d PV)", c.Name, c.HP, c.MaxHP)
 }
 
 func ContainsStr(slice []string, s string) bool {

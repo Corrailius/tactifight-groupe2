@@ -44,8 +44,9 @@ func (g *Game) DrawWorld() {
 	}
 	rl.EndShaderMode()
 
-	g.drawWarps()
 	g.drawNPCs()
+	g.DrawEnemies()
+	g.DrawDashEffects() // traînée + particules AVANT le joueur
 	g.drawPlayer()
 	rl.EndMode2D()
 	g.DrawHUD()
@@ -120,6 +121,43 @@ func (g *Game) drawPlayer() {
 	rl.DrawCircleV(rl.Vector2{X: p.X + p.FacingX*10, Y: p.Y + p.FacingY*10}, 2, rl.Yellow)
 }
 
+func (g *Game) DrawDashEffects() {
+	p := &g.Player
+
+	// Dessiner la traînée électrique intense
+	for i := range p.DashTrail {
+		rl.DrawCircleV(p.DashTrail[i], 6, rl.Fade(rl.Yellow, 0.8))
+		rl.DrawCircleV(p.DashTrail[i], 4, rl.Fade(rl.Gold, 1.0))
+	}
+
+	// Dessiner les 120 particules de foudre boostées
+	for _, particle := range p.LightningParticles {
+		// Dessiner cercle principal avec taille variable
+		rl.DrawCircleV(particle.Pos, particle.Size, particle.Color)
+
+		// Dessiner centre plus lumineux
+		rl.DrawCircleV(particle.Pos, particle.Size/2, rl.Fade(rl.Gold, particle.Life*6))
+	}
+}
+
+func (g *Game) DrawDashCooldown() {
+	p := &g.Player
+
+	// Dessiner la jauge du dash au-dessus de la tête
+	barWidth := 40
+	barHeight := 6
+	x := p.X - float32(barWidth)/2
+	y := p.Y - 40
+
+	if p.CanDash {
+		rl.DrawRectangle(int32(x), int32(y), int32(barWidth), int32(barHeight), rl.Yellow)
+	} else {
+		// Pourcentage de recharge
+		pct := p.DashTimer / p.DashCooldown
+		rl.DrawRectangle(int32(x), int32(y), int32(float32(barWidth)*pct), int32(barHeight), rl.Purple)
+	}
+}
+
 func (g *Game) DrawHUD() {
 	p := &g.Player
 
@@ -131,11 +169,44 @@ func (g *Game) DrawHUD() {
 	drawBar(18, 42, 140, 14, p.HP, p.MaxHP, rl.NewColor(80, 200, 100, 255), rl.NewColor(40, 80, 50, 255))
 	rl.DrawText(fmt.Sprintf("PV %d/%d", p.HP, p.MaxHP), 168, 44, 16, rl.RayWhite)
 
+	// Dessiner le TDR du dash - SOLUTION ULTIME
+	// Position fixe en haut de l'écran pour garantir la visibilité
+	tdrX := int32(ScreenWidth/2 - 20) // Centre horizontal
+	tdrY := int32(100)                // Position fixe en haut
+
+	barWidth := int32(40)
+	barHeight := int32(6)
+
+	// Fond permanent du cooldown pour rester visible même à 0%
+	rl.DrawRectangle(tdrX, tdrY, barWidth, barHeight, rl.NewColor(40, 40, 40, 220))
+	rl.DrawRectangleLines(tdrX-1, tdrY-1, barWidth+2, barHeight+2, rl.NewColor(130, 130, 130, 200))
+
+	if p.CanDash {
+		rl.DrawRectangle(tdrX, tdrY, barWidth, barHeight, rl.Yellow)
+	} else {
+		pct := p.DashTimer / p.DashCooldown
+		if pct < 0 {
+			pct = 0
+		} else if pct > 1 {
+			pct = 1
+		}
+		rl.DrawRectangle(tdrX, tdrY, int32(float32(barWidth)*pct), barHeight, rl.Purple)
+	}
+
 	drawBar(280, 42, 120, 14, p.Mana, p.MaxMana, rl.NewColor(60, 120, 220, 255), rl.NewColor(30, 60, 110, 255))
 	rl.DrawText(fmt.Sprintf("Mana %d/%d", p.Mana, p.MaxMana), 410, 44, 16, rl.RayWhite)
 
 	rl.DrawText(fmt.Sprintf("Or : %d", p.Gold), 560, 44, 16, rl.NewColor(214, 208, 0, 255))
-	rl.DrawText(fmt.Sprintf("Cristaux %d  Minerais %d", p.Cristaux, p.Minerais), 650, 44, 16, rl.LightGray)
+
+	// Invasion timer
+	minutes := int(g.InvasionTimer) / 60
+	seconds := int(g.InvasionTimer) % 60
+	timerColor := rl.NewColor(255, 100, 100, 255)
+	if g.InvasionTimer > 10 {
+		timerColor = rl.NewColor(255, 200, 100, 255)
+	}
+	rl.DrawText(fmt.Sprintf("Invasion ennemie dans %d:%02d", minutes, seconds), 650, 44, 16, timerColor)
+
 	rl.DrawText(fmt.Sprintf("Niv.%d  XP %d/%d", p.Level, p.XP, p.XPToNext), 920, 44, 16, rl.NewColor(200, 160, 255, 255))
 
 	rl.DrawRectangle(0, ScreenHeight-72, ScreenWidth, 72, rl.NewColor(8, 10, 18, 235))
@@ -247,6 +318,23 @@ func (g *Game) drawMiniMap(x, y, width, height int) {
 	py := mapY + float32(playerTy)*tileSize
 	markerSize := int32(tileSize + 2.999)
 	rl.DrawRectangle(int32(px)-1, int32(py)-1, markerSize, markerSize, rl.NewColor(60, 140, 220, 255))
+
+	// Dessiner les ennemis sur la mini-carte avec des points rouges
+	for _, enemy := range g.Enemies {
+		if enemy.IsDead {
+			continue
+		}
+
+		// Convertir position monde → position mini-map
+		enemyTx := int(enemy.X) / TileSize
+		enemyTy := int(enemy.Y) / TileSize
+		ex := mapX + float32(enemyTx)*tileSize
+		ey := mapY + float32(enemyTy)*tileSize
+
+		// Dessiner un petit carré rouge (4×4 px)
+		rl.DrawRectangle(int32(ex), int32(ey), 4, 4, rl.Red)
+	}
+
 	rl.DrawText("Mini-carte", int32(x+12), int32(y+12), 14, rl.LightGray)
 }
 
@@ -307,6 +395,22 @@ func (g *Game) drawMapPreview(x, y, width, height int) {
 	px := int32(offsetX+playerX*tileSize) - 1
 	py := int32(offsetY+playerY*tileSize) - 1
 	rl.DrawRectangle(px, py, markerSize, markerSize, rl.NewColor(60, 140, 220, 255))
+
+	// Dessiner les ennemis sur la map du monde avec des points rouges
+	for _, enemy := range g.Enemies {
+		if enemy.IsDead {
+			continue
+		}
+
+		// Convertir position monde → position map
+		enemyX := enemy.X / float32(TileSize)
+		enemyY := enemy.Y / float32(TileSize)
+		ex := int32(offsetX + enemyX*tileSize)
+		ey := int32(offsetY + enemyY*tileSize)
+
+		// Dessiner un petit carré rouge (4×4 px)
+		rl.DrawRectangle(ex, ey, 4, 4, rl.Red)
+	}
 }
 
 func mapTileColor(tile TileType) rl.Color {
@@ -720,6 +824,13 @@ func (g *Game) DrawBattle() {
 		return
 	}
 
+	// Dessiner le fond Greek Sanctuary en plein écran
+	if g.CombatBackground.ID != 0 {
+		src := rl.NewRectangle(0, 0, float32(g.CombatBackground.Width), float32(g.CombatBackground.Height))
+		dst := rl.NewRectangle(0, 0, ScreenWidth, ScreenHeight)
+		rl.DrawTexturePro(g.CombatBackground, src, dst, rl.NewVector2(0, 0), 0, rl.White)
+	}
+
 	w := g.Combat
 	title := fmt.Sprintf("Combat — Vague %d/%d", w.WaveIndex+1, w.TotalWaves)
 	if w.Phase == systems.WavePhaseAllDone {
@@ -727,78 +838,100 @@ func (g *Game) DrawBattle() {
 	} else if w.Phase == systems.WavePhaseBetweenWave {
 		title = fmt.Sprintf("Vague %d/%d terminée — prochaine vague ?", w.WaveIndex, w.TotalWaves)
 	}
-	drawOverlayPanel(100, 60, 1080, 600, title)
+	rl.DrawText(title, 120, 90, 28, rl.NewColor(255, 220, 120, 255))
 
-	// Player stats
-	rl.DrawText(fmt.Sprintf("Joueur : %d/%d PV  Mana : %d/%d", g.Player.HP, g.Player.MaxHP, g.Player.Mana, g.Player.MaxMana), 140, 110, 20, rl.RayWhite)
+	playerPanelX, playerPanelY := int32(120), int32(140)
+	playerPanelW, playerPanelH := int32(360), int32(380)
+	enemyPanelX, enemyPanelY := int32(800), int32(140)
+	enemyPanelW := int32(360)
 
-	// Enemy stats (only when in combat)
+	playerCenterX := float32(playerPanelX + playerPanelW/2)
+	playerCenterY := float32(ScreenHeight - 120)
+	enemyCenterX := float32(enemyPanelX + enemyPanelW/2)
+	enemyCenterY := float32(ScreenHeight - 120)
+
+	// Player side
+	rl.DrawText("Votre Héros", playerPanelX+20, playerPanelY+28, 24, rl.NewColor(220, 200, 120, 255))
+	drawCombatPlayer(playerCenterX, playerCenterY)
+
+	drawBar(int(playerPanelX+24), int(playerPanelY+250), 312, 20, g.Player.HP, g.Player.MaxHP, rl.NewColor(255, 90, 90, 255), rl.NewColor(60, 20, 20, 255))
+	rl.DrawText(fmt.Sprintf("PV %d/%d", g.Player.HP, g.Player.MaxHP), playerPanelX+24, playerPanelY+278, 18, rl.RayWhite)
+	drawBar(int(playerPanelX+24), int(playerPanelY+308), 312, 20, g.Player.Mana, g.Player.MaxMana, rl.NewColor(80, 130, 255, 255), rl.NewColor(20, 30, 80, 255))
+	rl.DrawText(fmt.Sprintf("Mana %d/%d", g.Player.Mana, g.Player.MaxMana), playerPanelX+24, playerPanelY+336, 18, rl.RayWhite)
+
+	// Enemy side
 	if w.Phase == systems.WavePhaseInCombat && w.Current != nil {
 		cs := w.Current
+		if g.ActiveEnemy != nil {
+			g.drawCombatEnemy(g.ActiveEnemy, enemyCenterX, enemyCenterY)
+		} else {
+			rl.DrawRectangleRounded(rl.NewRectangle(float32(enemyPanelX+80), float32(enemyPanelY+70), 200, 200), 0.2, 6, rl.NewColor(140, 50, 50, 255))
+		}
+
 		enemyColor := rl.RayWhite
 		if cs.Enemy.HP <= cs.Enemy.MaxHP/4 {
-			enemyColor = rl.NewColor(255, 80, 80, 255)
+			enemyColor = rl.NewColor(255, 120, 120, 255)
 		}
-		rl.DrawText(fmt.Sprintf("Ennemi : %s — %d/%d PV", cs.Enemy.Name, cs.Enemy.HP, cs.Enemy.MaxHP), 140, 138, 20, enemyColor)
-		// Enemy HP bar
-		barW := int32(400)
-		rl.DrawRectangle(140, 164, barW, 12, rl.NewColor(80, 30, 30, 255))
-		filled := int32(float32(barW) * float32(cs.Enemy.HP) / float32(cs.Enemy.MaxHP))
-		if filled < 0 {
-			filled = 0
-		}
-		rl.DrawRectangle(140, 164, filled, 12, rl.NewColor(220, 70, 70, 255))
+		rl.DrawText(fmt.Sprintf("%s", cs.Enemy.Name), enemyPanelX+20, enemyPanelY+28, 24, enemyColor)
+		drawBar(int(enemyPanelX+24), int(enemyPanelY+250), 312, 20, cs.Enemy.HP, cs.Enemy.MaxHP, rl.NewColor(220, 70, 70, 255), rl.NewColor(40, 15, 15, 255))
+		rl.DrawText(fmt.Sprintf("PV %d/%d", cs.Enemy.HP, cs.Enemy.MaxHP), enemyPanelX+24, enemyPanelY+278, 18, rl.RayWhite)
 	}
 
-	// Token counter
-	rl.DrawText(fmt.Sprintf("🪙 Jetons : %d", w.TokensEarned), 860, 110, 20, rl.NewColor(255, 220, 60, 255))
-
-	// Combined log
-	for i, msg := range w.CombatLog() {
-		rl.DrawText(msg, 140, int32(190+26*i), 18, rl.LightGray)
-	}
-
-	// Sub-menu lists (spells / items) shown on right side
 	if w.Phase == systems.WavePhaseInCombat && w.Current != nil {
 		cs := w.Current
-		if cs.SubMenu == "spells" {
-			rl.DrawText("Sorts :", 700, 190, 18, rl.Yellow)
-			for j, sk := range g.Player.Skills {
-				c := rl.LightGray
-				if j == g.MenuIndex {
-					c = rl.Yellow
+		mousePos := rl.GetMousePosition()
+		mouseX := int32(mousePos.X)
+		mouseY := int32(mousePos.Y)
+		if cs.SubMenu == "" {
+			buttons := getBattleActionRects()
+			labels := []string{"Attaque", "Sort", "Objet", "Fuir"}
+			for i, btn := range buttons {
+				hisOver := mouseOverRect(btn, mouseX, mouseY)
+				btnColor := rl.NewColor(42, 52, 78, 220)
+				border := rl.NewColor(170, 170, 180, 140)
+				textColor := rl.LightGray
+				if hisOver {
+					btnColor = rl.NewColor(70, 100, 170, 230)
+					textColor = rl.White
 				}
-				rl.DrawText(fmt.Sprintf("%d. %s", j+1, sk), 700, int32(216+26*j), 18, c)
+				rl.DrawRectangleRounded(btn, 0.18, 8, btnColor)
+				rl.DrawRectangleRoundedLines(btn, 0.18, 8, border)
+				rl.DrawText(labels[i], int32(btn.X+16), int32(btn.Y+12), 20, textColor)
 			}
-		} else if cs.SubMenu == "items" {
-			rl.DrawText("Objets :", 700, 190, 18, rl.Yellow)
-			for j, it := range g.Player.Inventory {
-				c := rl.LightGray
-				if j == g.MenuIndex {
-					c = rl.Yellow
+		} else {
+			panelX := float32(playerPanelX)
+			panelY := float32(playerPanelY + playerPanelH - 220)
+			rl.DrawRectangleRounded(rl.NewRectangle(panelX, panelY, 360, 180), 0.18, 8, rl.NewColor(12, 16, 28, 210))
+			rl.DrawRectangleRoundedLines(rl.NewRectangle(panelX, panelY, 360, 180), 0.18, 8, rl.NewColor(200, 200, 220, 120))
+			title := "Choisissez"
+			if cs.SubMenu == "spells" {
+				title = "Sorts disponibles"
+			} else if cs.SubMenu == "items" {
+				title = "Objets disponibles"
+			}
+			rl.DrawText(title, int32(panelX+18), int32(panelY+22), 20, rl.NewColor(220, 220, 200, 255))
+			list := []string{}
+			if cs.SubMenu == "spells" {
+				list = g.Player.Skills
+			} else if cs.SubMenu == "items" {
+				list = g.Player.Inventory
+			}
+			for i, entry := range list {
+				rect := rl.NewRectangle(panelX+16, panelY+40+float32(i)*42, 328, 36)
+				selected := i == g.MenuIndex
+				hisOver := mouseOverRect(rect, mouseX, mouseY)
+				btnColor := rl.NewColor(28, 34, 52, 220)
+				if selected || hisOver {
+					btnColor = rl.NewColor(62, 82, 132, 220)
 				}
-				rl.DrawText(fmt.Sprintf("%d. %s", j+1, it), 700, int32(216+26*j), 18, c)
+				rl.DrawRectangleRounded(rect, 0.15, 6, btnColor)
+				rl.DrawRectangleRoundedLines(rect, 0.15, 6, rl.NewColor(180, 200, 220, 120))
+				rl.DrawText(entry, int32(rect.X+12), int32(rect.Y+8), 18, rl.White)
 			}
 		}
 	}
 
-	// Controls hint
-	var hint string
-	switch w.Phase {
-	case systems.WavePhaseInCombat:
-		if w.Current != nil && w.Current.SubMenu != "" {
-			hint = "↑↓ : choisir  Entrée : confirmer  A : annuler"
-		} else {
-			hint = "Z : Attaquer   E : Sort   R : Objet   F : Fuir"
-		}
-	case systems.WavePhaseBetweenWave:
-		hint = "Entrée/Espace : prochaine vague"
-	case systems.WavePhaseAllDone:
-		hint = "Entrée/Espace : quitter le combat"
-	default:
-		hint = "Retour au monde..."
-	}
-	rl.DrawText(hint, 140, 614, 20, rl.NewColor(120, 200, 255, 255))
+	// Combat log removed for a cleaner UI
 }
 
 func (g *Game) DrawItemTooltip(itemKey string, mouseX, mouseY int32) {
@@ -873,4 +1006,110 @@ func (g *Game) DrawPauseOverlay() {
 	drawOverlayPanel(360, 220, 560, 280, "Pause")
 	rl.DrawText("P : reprendre", 420, 295, 22, rl.RayWhite)
 	rl.DrawText("Échap : quitter le jeu", 420, 330, 22, rl.NewColor(255, 100, 100, 255))
+}
+
+// DrawEnemies dessine tous les ennemis
+func (g *Game) DrawEnemies() {
+	for _, enemy := range g.Enemies {
+		if enemy.IsDead {
+			continue
+		}
+
+		// Vérifier si l'ennemi a des sprites d'animation
+		if len(enemy.AnimMove) > 0 && enemy.FrameIndex < len(enemy.AnimMove) {
+			// Utiliser les sprites du nécrom
+			currentSprite := enemy.AnimMove[enemy.FrameIndex]
+
+			// Scale pour rendre le nécrom plus grand que le joueur
+			scale := float32(1.8) // 80% plus grand
+
+			// Rectangle source (texture entière du sprite 160x128)
+			src := rl.NewRectangle(0, 0, float32(currentSprite.Width), float32(currentSprite.Height))
+
+			// Flip horizontal selon la direction
+			if enemy.FacingLeft {
+				// Inverser horizontalement en utilisant une largeur négative
+				src.Width = -src.Width
+			}
+
+			// Rectangle destination avec scale appliqué
+			dst := rl.NewRectangle(
+				enemy.X,
+				enemy.Y,
+				float32(currentSprite.Width)*scale,
+				float32(currentSprite.Height)*scale,
+			)
+
+			// Origine au centre pour un bon alignement
+			origin := rl.NewVector2(dst.Width/2, dst.Height/2)
+
+			// Dessiner le sprite du nécrom avec rl.DrawTexturePro
+			rl.DrawTexturePro(currentSprite, src, dst, origin, 0, rl.White)
+		} else {
+			// Fallback : dessiner un rectangle rouge si pas de sprites
+			scaledWidth := enemy.Width * enemy.Scale
+			scaledHeight := enemy.Height * enemy.Scale
+			rl.DrawRectangle(int32(enemy.X), int32(enemy.Y), int32(scaledWidth), int32(scaledHeight), rl.Red)
+		}
+
+		// Dessiner la barre de vie (ajustée pour le scale)
+		barWidth := float32(30) * enemy.Scale
+		barHeight := float32(4) * enemy.Scale
+		barX := enemy.X
+		barY := enemy.Y - 8*enemy.Scale
+
+		// Fond de la barre
+		rl.DrawRectangle(int32(barX), int32(barY), int32(barWidth), int32(barHeight), rl.NewColor(100, 0, 0, 255))
+
+		// Vie actuelle
+		healthPercent := float32(enemy.HP) / float32(enemy.MaxHP)
+		healthWidth := barWidth * healthPercent
+		rl.DrawRectangle(int32(barX), int32(barY), int32(healthWidth), int32(barHeight), rl.NewColor(200, 0, 0, 255))
+
+		// Bordure de la barre
+		rl.DrawRectangleLinesEx(rl.NewRectangle(float32(barX), float32(barY), float32(barWidth), float32(barHeight)), 1, rl.Black)
+	}
+}
+
+func (g *Game) drawCombatEnemy(enemy *entities.Enemy, centerX, centerY float32) {
+	if enemy == nil || len(enemy.CurrentAnim) == 0 {
+		return
+	}
+
+	currentSprite := enemy.CurrentAnim[enemy.FrameIndex%len(enemy.CurrentAnim)]
+	src := rl.NewRectangle(0, 0, float32(currentSprite.Width), float32(currentSprite.Height))
+	if enemy.FacingLeft {
+		src.Width = -src.Width
+	}
+	drawScale := enemy.Scale * 1.45
+	dst := rl.NewRectangle(centerX-float32(currentSprite.Width)*drawScale/2, centerY-float32(currentSprite.Height)*drawScale/2, float32(currentSprite.Width)*drawScale, float32(currentSprite.Height)*drawScale)
+	origin := rl.NewVector2(0, 0)
+	rl.DrawTexturePro(currentSprite, src, dst, origin, 0, rl.White)
+}
+
+func drawCombatPlayer(centerX, centerY float32) {
+	// Corps plus grand et plus visible, sans ombre
+	rl.DrawCircle(int32(centerX), int32(centerY+20), 62, rl.NewColor(235, 220, 190, 255))
+	rl.DrawCircle(int32(centerX), int32(centerY-40), 34, rl.NewColor(210, 140, 100, 255))
+	rl.DrawRectangle(int32(centerX-32), int32(centerY-16), 64, 48, rl.NewColor(180, 110, 80, 255))
+	rl.DrawTriangle(
+		rl.NewVector2(centerX-28, centerY-16),
+		rl.NewVector2(centerX+28, centerY-16),
+		rl.NewVector2(centerX, centerY+40),
+		rl.NewColor(130, 80, 60, 255),
+	)
+	rl.DrawCircle(int32(centerX-20), int32(centerY-36), 10, rl.NewColor(90, 90, 100, 255))
+	rl.DrawCircle(int32(centerX+20), int32(centerY-36), 10, rl.NewColor(90, 90, 100, 255))
+}
+
+func getBattleActionRects() []rl.Rectangle {
+	buttonWidth := float32(180)
+	buttonHeight := float32(44)
+	buttonY := float32(220)
+	return []rl.Rectangle{
+		{X: 220, Y: buttonY, Width: buttonWidth, Height: buttonHeight},
+		{X: 420, Y: buttonY, Width: buttonWidth, Height: buttonHeight},
+		{X: 620, Y: buttonY, Width: buttonWidth, Height: buttonHeight},
+		{X: 820, Y: buttonY, Width: buttonWidth, Height: buttonHeight},
+	}
 }

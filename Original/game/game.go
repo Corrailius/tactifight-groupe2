@@ -1,6 +1,7 @@
 package game
 
 import (
+	"math"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -114,6 +115,12 @@ type Game struct {
 	FlashCount    int
 	FlashMaxCount int
 
+	// Variables pour les ennemis
+	Enemies          []entities.Enemy
+	ActiveEnemy      *entities.Enemy
+	CombatBackground rl.Texture2D
+	GreekSanctuary   rl.Texture2D
+
 	TerrainTex     rl.Texture2D
 	BuildingTex    rl.Texture2D
 	Firstplan      map[int]rl.Texture2D
@@ -121,6 +128,10 @@ type Game struct {
 	BuildingFx     rl.Shader
 	MenuBackground rl.Texture2D
 	ItemIcons      map[string]rl.Texture2D
+
+	// Invasion timer
+	InvasionTimer   float32
+	InvasionSpawned bool
 }
 
 func New() *Game {
@@ -132,17 +143,24 @@ func New() *Game {
 		Maps: map[string]*GameMap{
 			greek.Name: greek,
 		},
-		CurrentMap:    greek,
-		BottomMessage: "Appuie sur Entrée pour commencer.",
-		Rng:           rng,
+		CurrentMap:      greek,
+		BottomMessage:   "Appuie sur Entrée pour commencer.",
+		Rng:             rng,
+		InvasionTimer:   30.0,
+		InvasionSpawned: false,
 	}
 	g.Camera = rl.Camera2D{Zoom: 2.0}
 
 	g.TerrainTex = rl.LoadTexture(assetPath("map", "secondplan", "terrain_32px.png"))
 	g.BuildingTex = rl.LoadTexture(assetPath("map", "firstplan", "buildings_32px.png"))
 	g.MenuBackground = rl.LoadTexture(assetPath("ui", "back-uimenu-maison.png"))
+	g.GreekSanctuary = rl.LoadTexture(assetPath("map", "fight", "greek_sactuary.jpg"))
 	g.ItemIcons = make(map[string]rl.Texture2D)
 	g.loadItemIcons()
+
+	// Initialiser le joueur au centre de la ville
+	g.SpawnPlayerInCity()
+
 	g.Player = entities.NewCharacter("Commandant", "Sentinelle")
 	g.Firstplan = make(map[int]rl.Texture2D)
 	g.Secondplan = make(map[int]rl.Texture2D)
@@ -280,7 +298,7 @@ func (g *Game) Update(dt float32) {
 	case ModeForge:
 		g.updateForge()
 	case ModeBattle:
-		g.updateBattle()
+		g.updateBattle(dt)
 	case ModePause:
 		g.updatePause()
 	}
@@ -373,24 +391,36 @@ func (g *Game) updateClassSelect() {
 func (g *Game) updateWorld(dt float32) {
 	g.Interaction = ""
 
-	if g.ShowMap {
-		if rl.IsKeyPressed(rl.KeyComma) || rl.IsKeyPressed(rl.KeyEscape) {
-			g.ShowMap = false
+	// Update invasion timer
+	if !g.InvasionSpawned {
+		g.InvasionTimer -= dt
+		if g.InvasionTimer <= 0 {
+			g.SpawnInvasionEnemies()
+			g.InvasionSpawned = true
+		}
+	}
+
+	// Toggle de la map - doit être exécuté AVANT tout return
+	if rl.IsKeyPressed(rl.KeyComma) {
+		g.ShowMap = !g.ShowMap
+		if g.ShowMap {
+			g.BottomMessage = ""
+		} else {
 			g.BottomMessage = ""
 		}
-		return
 	}
 
 	if rl.IsKeyPressed(rl.KeyEscape) {
-		g.Mode = ModePause
-		return
+		if g.ShowMap {
+			g.ShowMap = false
+			g.BottomMessage = ""
+		} else {
+			g.Mode = ModePause
+			return
+		}
 	}
 	if rl.IsKeyPressed(rl.KeyI) {
 		g.Mode = ModeInventory
-		return
-	}
-	if rl.IsKeyPressed(rl.KeyComma) {
-		g.ShowMap = true
 		return
 	}
 
@@ -425,10 +455,91 @@ func (g *Game) updateWorld(dt float32) {
 		}
 	}
 
+	// Dash - clic droit pour un déplacement court de 150 pixels
+	if rl.IsMouseButtonPressed(rl.MouseButtonRight) && g.Player.CanDash {
+		// Distance fixe du dash
+		dashDistance := float32(150)
+
+		// Direction du joueur (basée sur FacingX/FacingY)
+		dir := rl.Vector2Normalize(rl.Vector2{X: g.Player.FacingX, Y: g.Player.FacingY})
+
+		// Calculer la nouvelle position
+		newX := g.Player.X + dir.X*dashDistance
+		newY := g.Player.Y + dir.Y*dashDistance
+
+		// Vérifier les collisions avant le dash
+		if !g.collides(newX, newY) {
+			g.Player.X = newX
+			g.Player.Y = newY
+		}
+
+		// Activer la traînée et les particules
+		g.Player.DashTrail = make([]rl.Vector2, 0)
+		g.Player.DashTrailTimer = 0.15
+
+		// Générer 150 particules de foudre très visibles
+		for i := 0; i < 150; i++ {
+			angle := rand.Float32() * 2 * math.Pi
+			speed := 50 + rand.Float32()*50 // vitesse lente pour être visible
+			vel := rl.Vector2{
+				X: float32(math.Cos(float64(angle))) * speed,
+				Y: float32(math.Sin(float64(angle))) * speed,
+			}
+			particle := entities.LightningParticle{
+				Pos:   rl.Vector2{X: g.Player.X, Y: g.Player.Y},
+				Vel:   vel,
+				Life:  0.35,                 // durée augmentée
+				Size:  5 + rand.Float32()*4, // taille 5 à 9 pixels
+				Color: rl.Yellow,
+			}
+			g.Player.LightningParticles = append(g.Player.LightningParticles, particle)
+		}
+
+		g.Player.CanDash = false
+		g.Player.DashTimer = 0
+	}
+
+	// Mettre à jour la traînée du dash
+	if g.Player.DashTrailTimer > 0 {
+		g.Player.DashTrailTimer -= rl.GetFrameTime()
+		g.Player.DashTrail = append(g.Player.DashTrail, rl.Vector2{X: g.Player.X, Y: g.Player.Y})
+	} else {
+		g.Player.DashTrail = g.Player.DashTrail[:0]
+	}
+
+	// Mettre à jour les particules de foudre
+	for i := range g.Player.LightningParticles {
+		p := &g.Player.LightningParticles[i]
+		p.Pos.X += p.Vel.X * rl.GetFrameTime()
+		p.Pos.Y += p.Vel.Y * rl.GetFrameTime()
+		p.Life -= rl.GetFrameTime()
+		// Fade progressif basé sur la vie restante (plus visible)
+		p.Color = rl.Fade(rl.Yellow, p.Life*3)
+	}
+
+	// Supprimer les particules mortes
+	for i := len(g.Player.LightningParticles) - 1; i >= 0; i-- {
+		if g.Player.LightningParticles[i].Life <= 0 {
+			g.Player.LightningParticles = append(g.Player.LightningParticles[:i], g.Player.LightningParticles[i+1:]...)
+		}
+	}
+
+	// Recharge du dash
+	if !g.Player.CanDash {
+		g.Player.DashTimer += dt
+		if g.Player.DashTimer >= g.Player.DashCooldown {
+			g.Player.DashTimer = g.Player.DashCooldown
+			g.Player.CanDash = true
+		}
+	}
+
 	// B — déclencher un combat en vagues
 	if rl.IsKeyPressed(rl.KeyB) {
 		g.StartWaveEncounter()
 	}
+
+	// Mettre à jour les ennemis
+	g.UpdateEnemies(rl.GetFrameTime())
 
 	g.updateContextHint()
 	g.centerCamera()
@@ -626,8 +737,12 @@ func (g *Game) updateForge() {
 	}
 }
 
-func (g *Game) updateBattle() {
+func (g *Game) updateBattle(dt float32) {
+	if g.ActiveEnemy != nil {
+		g.ActiveEnemy.UpdateAnimation(dt)
+	}
 	if g.Combat == nil {
+		g.ActiveEnemy = nil
 		g.Mode = ModeWorld
 		return
 	}
@@ -640,17 +755,20 @@ func (g *Game) updateBattle() {
 		g.Mode = ModeWorld
 		g.BottomMessage = "💀 Défaite ! Vous avez été ressuscité."
 		g.Combat = nil
+		g.ActiveEnemy = nil
 
 	case systems.WavePhaseFled:
 		g.Mode = ModeWorld
 		g.BottomMessage = "🏃 Vous avez fui le combat."
 		g.Combat = nil
+		g.ActiveEnemy = nil
 
 	case systems.WavePhaseAllDone:
 		if rl.IsKeyPressed(rl.KeyEnter) || rl.IsKeyPressed(rl.KeySpace) {
 			g.Mode = ModeWorld
 			g.BottomMessage = "Combat terminé !"
 			g.Combat = nil
+			g.ActiveEnemy = nil
 		}
 
 	case systems.WavePhaseBetweenWave:
@@ -689,6 +807,14 @@ func (g *Game) updateBattle() {
 				switch cs.SubMenu {
 				case "spells":
 					cs.PlayerCastSpell(g.MenuIndex)
+					if g.ActiveEnemy != nil {
+						spellIndex := g.MenuIndex
+						if spellIndex >= 0 && spellIndex < len(g.Player.Skills) {
+							if spell, ok := entities.SpellDB[g.Player.Skills[spellIndex]]; ok && spell.Effect == "damage" {
+								g.ActiveEnemy.SetAnimationState("damaged")
+							}
+						}
+					}
 				case "items":
 					cs.PlayerUseItem(g.MenuIndex)
 				}
@@ -701,9 +827,78 @@ func (g *Game) updateBattle() {
 			return
 		}
 
-		// Main action menu
+		mousePos := rl.GetMousePosition()
+		mouseX := int32(mousePos.X)
+		mouseY := int32(mousePos.Y)
+		if rl.IsMouseButtonPressed(rl.MouseLeftButton) {
+			if cs.SubMenu == "" {
+				buttons := getBattleActionRects()
+				if mouseOverRect(buttons[0], mouseX, mouseY) {
+					cs.PlayerAttack()
+					if g.ActiveEnemy != nil {
+						if cs.Enemy.LastAction != "" {
+							g.ActiveEnemy.SetAnimationState(cs.Enemy.LastAction)
+						} else {
+							g.ActiveEnemy.SetAnimationState("damaged")
+						}
+					}
+				} else if mouseOverRect(buttons[1], mouseX, mouseY) {
+					if len(g.Player.Skills) > 0 {
+						cs.SubMenu = "spells"
+						g.MenuIndex = 0
+					} else {
+						cs.AddLog("Aucun sort connu.")
+					}
+				} else if mouseOverRect(buttons[2], mouseX, mouseY) {
+					if len(g.Player.Inventory) > 0 {
+						cs.SubMenu = "items"
+						g.MenuIndex = 0
+					} else {
+						cs.AddLog("Inventaire vide.")
+					}
+				} else if mouseOverRect(buttons[3], mouseX, mouseY) {
+					cs.PlayerFlee()
+				}
+			} else {
+				var list []string
+				if cs.SubMenu == "spells" {
+					list = g.Player.Skills
+				} else if cs.SubMenu == "items" {
+					list = g.Player.Inventory
+				}
+				for i := range list {
+					rect := rl.Rectangle{X: 180, Y: 320 + float32(i)*42, Width: 328, Height: 36}
+					if mouseOverRect(rect, mouseX, mouseY) {
+						switch cs.SubMenu {
+						case "spells":
+							cs.PlayerCastSpell(i)
+							if g.ActiveEnemy != nil {
+								if spellIndex := i; spellIndex >= 0 && spellIndex < len(g.Player.Skills) {
+									if spell, ok := entities.SpellDB[g.Player.Skills[spellIndex]]; ok && spell.Effect == "damage" {
+										g.ActiveEnemy.SetAnimationState("damaged")
+									}
+								}
+							}
+						case "items":
+							cs.PlayerUseItem(i)
+						}
+						cs.SubMenu = ""
+						g.MenuIndex = 0
+						break
+					}
+				}
+			}
+		}
+
 		if rl.IsKeyPressed(rl.KeyZ) {
 			cs.PlayerAttack()
+			if g.ActiveEnemy != nil {
+				if cs.Enemy.LastAction != "" {
+					g.ActiveEnemy.SetAnimationState(cs.Enemy.LastAction)
+				} else {
+					g.ActiveEnemy.SetAnimationState("damaged")
+				}
+			}
 		}
 		if rl.IsKeyPressed(rl.KeyE) {
 			if len(g.Player.Skills) > 0 {
@@ -996,6 +1191,151 @@ func (g *Game) isFlashingRed(slot int) bool {
 	}
 	// Clignote sur les paires (0, 2, 4...)
 	return g.FlashCount%2 == 0
+}
+
+// SpawnEnemies génère des ennemis sur les tiles vertes et jaunes
+func (g *Game) SpawnEnemies() {
+	if g.CurrentMap == nil {
+		return
+	}
+
+	// Parcourir la map pour trouver les tiles valides (vertes et jaunes)
+	var validPositions []struct{ x, y int }
+
+	for y := 0; y < g.CurrentMap.Height; y++ {
+		for x := 0; x < g.CurrentMap.Width; x++ {
+			tile := g.CurrentMap.Tiles[y][x]
+			// Vérifier si c'est une tile verte (forêt) ou jaune (sable)
+			if tile == TileGrass || tile == TileSand {
+				// Éviter la zone centrale de la ville
+				if x >= greekCityX1 && x <= greekCityX2 && y >= greekCityY1 && y <= greekCityY2 {
+					continue
+				}
+				// Ajouter comme position potentielle
+				validPositions = append(validPositions, struct{ x, y int }{x, y})
+			}
+		}
+	}
+
+	// Générer entre 3 et 8 ennemis aléatoirement
+	enemyCount := 3 + g.Rng.Intn(6) // 3 à 8 ennemis
+
+	for i := 0; i < enemyCount && len(validPositions) > 0; i++ {
+		// Choisir une position aléatoire
+		posIndex := g.Rng.Intn(len(validPositions))
+		pos := validPositions[posIndex]
+
+		// Créer un ennemi à cette position
+		enemy := entities.NewNecromancer(
+			float32(pos.x*TileSize+TileSize/2),
+			float32(pos.y*TileSize+TileSize/2),
+		)
+
+		g.Enemies = append(g.Enemies, enemy)
+
+		// Retirer cette position pour éviter les doublons
+		validPositions = append(validPositions[:posIndex], validPositions[posIndex+1:]...)
+	}
+}
+
+// SpawnInvasionEnemies spawns 5 necromancers randomly outside the city
+func (g *Game) SpawnInvasionEnemies() {
+	if g.CurrentMap == nil {
+		return
+	}
+
+	// Parcourir la map pour trouver les tiles valides (vertes et jaunes)
+	var validPositions []struct{ x, y int }
+
+	for y := 0; y < g.CurrentMap.Height; y++ {
+		for x := 0; x < g.CurrentMap.Width; x++ {
+			tile := g.CurrentMap.Tiles[y][x]
+			// Vérifier si c'est une tile verte (forêt) ou jaune (sable)
+			if tile == TileGrass || tile == TileSand {
+				// Éviter la zone centrale de la ville
+				if x >= greekCityX1 && x <= greekCityX2 && y >= greekCityY1 && y <= greekCityY2 {
+					continue
+				}
+				// Ajouter comme position potentielle
+				validPositions = append(validPositions, struct{ x, y int }{x, y})
+			}
+		}
+	}
+
+	// Générer exactement 5 ennemis
+	enemyCount := 5
+
+	for i := 0; i < enemyCount && len(validPositions) > 0; i++ {
+		// Choisir une position aléatoire
+		posIndex := g.Rng.Intn(len(validPositions))
+		pos := validPositions[posIndex]
+
+		// Créer un ennemi à cette position
+		enemy := entities.NewNecromancer(
+			float32(pos.x*TileSize+TileSize/2),
+			float32(pos.y*TileSize+TileSize/2),
+		)
+
+		g.Enemies = append(g.Enemies, enemy)
+
+		// Retirer cette position pour éviter les doublons
+		validPositions = append(validPositions[:posIndex], validPositions[posIndex+1:]...)
+	}
+}
+
+// SpawnPlayerInCity place le joueur au centre de la ville
+func (g *Game) SpawnPlayerInCity() {
+	// Centre de la ville
+	centerX := (greekCityX1 + greekCityX2) / 2
+	centerY := (greekCityY1 + greekCityY2) / 2
+
+	g.Player.X = float32(centerX*TileSize + TileSize/2)
+	g.Player.Y = float32(centerY*TileSize + TileSize/2)
+}
+
+// UpdateEnemies met à jour les ennemis et vérifie les collisions
+func (g *Game) UpdateEnemies(dt float32) {
+	for i := range g.Enemies {
+		enemy := &g.Enemies[i]
+		if enemy.IsDead {
+			continue
+		}
+
+		// Mettre à jour l'animation
+		enemy.UpdateAnimation(dt)
+
+		// Déplacer l'ennemi vers le joueur
+		enemy.MoveTowardsPlayer(g.Player.X, g.Player.Y, dt)
+
+		// Vérifier la collision avec le joueur
+		if enemy.CheckPlayerCollision(g.Player.X, g.Player.Y, g.Player.W, g.Player.H) {
+			// Transition vers le combat
+			g.StartCombatWithEnemy(enemy)
+			return
+		}
+	}
+}
+
+// StartCombatWithEnemy déclenche le combat avec un ennemi
+func (g *Game) StartCombatWithEnemy(enemy *entities.Enemy) {
+	// Utiliser le fond Greek Sanctuary pour le combat
+	g.CombatBackground = g.GreekSanctuary
+	g.ActiveEnemy = enemy
+	g.ActiveEnemy.SetAnimationState("idle")
+
+	// Démarrer le combat avec l'ennemi touché
+	monster := enemy.ToMonster()
+	g.Combat = systems.NewWaveEncounterWithMonster(&g.Player, monster, g.Rng)
+	g.Mode = ModeBattle
+	g.MenuIndex = 0
+
+	// Retirer l'ennemi de la liste
+	for i := range g.Enemies {
+		if &g.Enemies[i] == enemy {
+			g.Enemies = append(g.Enemies[:i], g.Enemies[i+1:]...)
+			break
+		}
+	}
 }
 
 // StartWaveEncounter starts a new wave-based combat encounter.

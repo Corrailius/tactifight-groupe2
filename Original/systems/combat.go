@@ -181,6 +181,9 @@ func (cs *CombatState) endPlayerTurn() {
 	if msg := cs.Player.ApplyPoison(); msg != "" {
 		cs.addLog(msg)
 	}
+	if msg := cs.Player.ApplyFireballBurn(); msg != "" {
+		cs.addLog(msg)
+	}
 	if cs.Player.IsDead() {
 		cs.Phase = PhaseDefeat
 		cs.addLog(fmt.Sprintf("💀 %s est tombé au combat !", cs.Player.Name))
@@ -281,6 +284,19 @@ func NewWaveEncounter(c *entities.Character, floor int, rng *rand.Rand) *WaveSta
 		Phase:      WavePhaseInCombat,
 	}
 	ws.startWave(floor)
+	return ws
+}
+
+func NewWaveEncounterWithMonster(c *entities.Character, mob entities.Monster, rng *rand.Rand) *WaveState {
+	ws := &WaveState{
+		Player:     c,
+		Rng:        rng,
+		TotalWaves: 1,
+		WaveIndex:  0,
+		Phase:      WavePhaseInCombat,
+	}
+	ws.Current = NewCombat(ws.Player, mob, ws.Rng)
+	ws.pushLog(fmt.Sprintf("── Vague %d/%d : %s ──", ws.WaveIndex+1, ws.TotalWaves, mob.Name))
 	return ws
 }
 
