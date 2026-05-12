@@ -10,7 +10,7 @@ import (
 	rl "github.com/gen2brain/raylib-go/raylib"
 )
 
-func (g *Game) DrawWorld() {
+func (g *Game) DrawWorld() { // desiner map 
 	rl.BeginMode2D(g.Camera)
 
 	// Sous-couche de lisibilité: fond marbre gris dans la cité
